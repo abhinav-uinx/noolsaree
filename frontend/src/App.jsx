@@ -2,6 +2,7 @@ import React, { Suspense, lazy, useEffect, useRef } from 'react';
 import { reloadIfStale, startAutoUpdate } from './lib/autoUpdate';
 import { Route, Routes, useLocation, useNavigate } from 'react-router-dom';
 import Home from './pages/home/Home';
+import MobileTabBar from './components/MobileTabBar';
 import Login from './pages/Login';
 import AuthConfirm from './pages/AuthConfirm';
 import Account from './pages/account/Account';
@@ -55,6 +56,7 @@ export default function App() {
     <>
       <LinkInterceptor />
       <ScrollToTop />
+      <MobileTabBar />
       <Routes>
         <Route path="/" element={<Home />} />
         <Route path="/login" element={<Login />} />

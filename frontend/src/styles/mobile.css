@@ -1,0 +1,196 @@
+/* =====================================================================
+   NOOLSAREE — phone & tablet layer
+   Uses the device details set by lib/device.js (data-device, --vh, --kb)
+   plus safe areas (notches / home bar) via env(safe-area-inset-*).
+   ===================================================================== */
+
+:root{--tabbar-h:64px;--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px)}
+
+/* ---------- bottom tab bar (phones only) ---------- */
+.mtb{display:none}
+@media (max-width:639px){
+  .mtb{display:grid;grid-template-columns:repeat(5,1fr);position:fixed;left:0;right:0;bottom:0;z-index:150;
+    height:calc(var(--tabbar-h) + var(--safe-b));padding:6px 4px var(--safe-b);
+    background:rgba(255,253,248,.94);backdrop-filter:saturate(1.6) blur(16px);-webkit-backdrop-filter:saturate(1.6) blur(16px);
+    border-top:1px solid rgba(62,7,16,.08);box-shadow:0 -10px 30px -18px rgba(62,7,16,.35);transition:transform .25s ease}
+  .kb-open .mtb{transform:translateY(110%)}                 /* hide while typing */
+  .mtb a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;text-decoration:none;color:#8C7F78;font-size:10.5px;font-weight:700;letter-spacing:.02em;border-radius:14px;-webkit-tap-highlight-color:transparent}
+  .mtb a.on{color:#5E0F1C}
+  .mtb .mtb-ico{position:relative;display:grid;place-items:center;width:52px;height:30px;border-radius:999px;transition:background .2s}
+  .mtb a.on .mtb-ico{background:#F6E9CF}
+  .mtb a:active .mtb-ico{transform:scale(.92)}
+  .mtb em{position:absolute;top:-3px;right:6px;min-width:18px;height:18px;padding:0 5px;border-radius:9px;background:#7A1424;color:#fff;font-style:normal;font-size:10px;font-weight:800;display:grid;place-items:center;box-shadow:0 0 0 2px #FFFDF8}
+  body{padding-bottom:calc(var(--tabbar-h) + var(--safe-b))}
+  .toast,[class*="toast"]{bottom:calc(var(--tabbar-h) + var(--safe-b) + 12px)!important}
+}
+
+/* ---------- everything touch ---------- */
+html[data-pointer="touch"] *{-webkit-tap-highlight-color:rgba(122,20,36,.08)}
+@media (max-width:639px){
+  html{-webkit-text-size-adjust:100%}
+  /* 16px inputs stop iPhone from zooming in when a field is tapped */
+  input,select,textarea{font-size:16px!important}
+  .btn{min-height:48px}
+  .btn.sm{min-height:40px}
+  .wrap{padding-left:max(16px,env(safe-area-inset-left))!important;padding-right:max(16px,env(safe-area-inset-right))!important}
+  h1,.pagetitle{font-size:clamp(30px,8.4vw,38px)!important;line-height:1.08}
+  .eyebrow{font-size:11px}
+  main.wrap{padding-top:22px!important;padding-bottom:28px!important}
+  .modal{width:100%!important;max-width:none!important;margin:auto 0 0!important;border-radius:22px 22px 0 0!important;max-height:calc(var(--vh,1vh)*92)}
+  .modal-in{padding-bottom:calc(16px + var(--safe-b))!important}
+}
+
+/* ---------- inner pages: header ---------- */
+@media (max-width:639px){
+  .top{position:sticky;top:0;z-index:120;padding-top:var(--safe-t)}
+  .top .wrap{min-height:58px!important;gap:10px!important;flex-wrap:nowrap!important}
+  .top nav{display:none!important}                          /* the bottom bar takes over */
+  .top .logo svg{width:84px!important;height:auto!important}
+  .top .logo .saree{font-size:10px!important;margin-left:-18px!important;padding-bottom:6px!important}
+  .top .acts{margin-left:auto;gap:6px!important}
+  .top .acts .ibtn{width:40px;height:40px}
+  .top .acts .ibtn[href="/liked"],.top .acts .login{display:none!important}   /* already in the bottom bar */
+  .top .login{padding:9px 14px!important;font-size:13px!important;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .foot .wrap{flex-direction:column;gap:8px;text-align:center;font-size:13px}
+}
+
+/* ---------- collections ---------- */
+@media (max-width:639px){
+  .shophead{gap:12px!important}
+  .tabs2{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none;margin:0 -16px;padding:0 16px 2px;scroll-padding-inline:16px;scroll-snap-type:x proximity}
+  .tabs2::-webkit-scrollbar{display:none}
+  .tabs2 button{flex:none;scroll-snap-align:start;height:40px;border:1px solid #EADFCB!important}
+  .tabs2 button.on{border-color:var(--ink)!important}
+  .grid5{grid-template-columns:repeat(2,minmax(0,1fr))!important;gap:18px 12px!important}
+  .pc2 h3,.pc2 .name{font-size:14px!important}
+  /* filters open as a bottom sheet */
+  .drawer-wrap{align-items:flex-end;justify-content:stretch}
+  .drawer{width:100%!important;height:auto!important;max-height:calc(var(--vh,1vh)*86);border-radius:22px 22px 0 0;animation:sheetup .28s cubic-bezier(.2,.8,.2,1)!important}
+  .drawer::before{content:'';display:block;width:42px;height:5px;border-radius:3px;background:#E3D9CB;margin:10px auto 0}
+  .drawer-body{padding-bottom:calc(20px + var(--safe-b))!important}
+}
+@keyframes sheetup{from{transform:translateY(100%)}to{transform:none}}
+
+/* ---------- product page: sticky buy bar ---------- */
+@media (max-width:639px){
+  .pdp{grid-template-columns:1fr!important;gap:18px!important}
+  .pdp-media{position:static!important;margin:0 -16px}
+  .pdp-main{border-radius:0!important;aspect-ratio:4/5}
+  .pdp-thumbs{padding:0 16px;overflow-x:auto;scrollbar-width:none}
+  .pdp-thumbs button{flex:none;width:62px;height:76px}
+  .pdp-top{flex-wrap:wrap;gap:8px!important}
+  .pdp-top nav,.pdp-top .crumbs{font-size:12px}
+  .pdp-acts{position:sticky;bottom:calc(var(--tabbar-h) + var(--safe-b) + 8px);z-index:60;margin:0 -6px;padding:8px;border-radius:999px;
+    background:rgba(255,255,255,.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);box-shadow:0 14px 34px -14px rgba(62,7,16,.45);border:1px solid #EFE6D7}
+  .pdp-acts .btn{flex:1;min-height:52px}
+  .pdp-total{font-size:15px}
+}
+
+/* ---------- orders, tracking, account ---------- */
+@media (max-width:639px){
+  .order{border-radius:18px!important}
+  .ohead{display:grid!important;grid-template-columns:1fr 1fr;gap:10px 14px!important;padding:14px 16px!important}
+  .ohead .num{grid-column:1/-1;text-align:left!important;margin:0!important}
+  .ohead > div:nth-child(3){grid-column:1/-1}
+  .obody,.ofoot{padding-left:16px!important;padding-right:16px!important}
+  .ofoot{flex-direction:column;align-items:stretch!important;gap:10px}
+  .ofoot > span:last-child{margin-left:0!important}
+  .ofoot .btn{flex:1}
+  .track{overflow-x:auto;scrollbar-width:none}
+  .trk{padding:16px!important}
+  .trk-top{flex-direction:column}
+  .trk-eta{text-align:left!important}
+  .tools{flex-wrap:nowrap!important;overflow-x:auto;scrollbar-width:none}
+  .tools input{min-width:200px}
+  .acc-card{padding:16px!important;border-radius:16px!important}
+  .acc-stats{grid-template-columns:repeat(3,1fr)!important;gap:8px!important}
+  .acc-stat{padding:12px!important}
+  .acc-stat b{font-size:26px!important}
+  .acc-stat small{display:none}
+  .acc-side nav a.on{background:#5E0F1C;border-color:#5E0F1C}
+}
+
+/* ---------- cart & checkout ---------- */
+@media (max-width:639px){
+  .cartgrid,.checkout,.co-grid{grid-template-columns:1fr!important}
+  .summary,.co-summary{position:static!important}
+}
+
+/* ---------- login ---------- */
+@media (max-width:639px){
+  .auth{grid-template-columns:1fr!important}
+  .auth .pic{display:none!important}
+  .auth .form{padding:24px 18px!important;border-radius:20px!important}
+}
+
+/* =====================================================================
+   HOME PAGE on phones (the home page uses inline styles, so these rules
+   need !important; hooks are the m-* class names in Home.jsx)
+   ===================================================================== */
+@media (max-width:639px){
+  /* hero: full visible screen, compact nav */
+  #top{min-height:calc(var(--vh,1vh)*100)!important}
+  .m-heronav{margin:calc(10px + var(--safe-t)) 12px 0!important;width:auto!important;padding:6px 6px 6px 14px!important;gap:8px!important;flex-wrap:nowrap!important;border-radius:999px!important}
+  .m-heronav > a:first-child svg{width:88px!important;height:auto!important}
+  .m-herolinks{display:none!important}
+  .m-heronav > div:last-child{margin-left:auto;gap:6px!important}
+  .m-heronav > div:last-child > a{width:40px!important;height:40px!important}
+  .m-heronav > div:last-child > a[href="/liked"],.m-heronav > div:last-child > a[href="/login"],.m-heronav > div:last-child > a[href="/account"]{display:none!important}   /* in the bottom bar */
+  .m-heronav{padding-right:8px!important}
+  .m-heronav > div:last-child > a[href="/login"],.m-heronav > div:last-child > a[href="/account"]{width:auto!important;padding:0 14px!important;height:40px!important;font-size:13px!important;max-width:120px;overflow:hidden}
+  .m-herobody{padding:28px 18px 40px!important;align-items:flex-end!important}
+  .m-herobody h1{font-size:clamp(46px,13vw,60px)!important}
+  .m-herobody p{font-size:16px!important;margin-top:16px!important}
+  .m-herobody a{height:52px!important;flex:1 1 100%;justify-content:center}
+
+  /* section rhythm */
+  #archive,#bridal{padding:56px 16px 56px!important}
+  #silks{padding:56px 0 40px!important}
+  #rack{padding:56px 16px 30px!important}
+  #film,#reels{padding:56px 16px!important}
+  #archive h2,#silks h2,#rack h2,#film h2,#reels h2,#bridal h2,#try h2{font-size:clamp(34px,9.5vw,44px)!important}
+  #archive > div > div:first-child{margin-bottom:28px!important}
+  #archive > div > div:first-child p{text-align:left!important;font-size:17px!important}
+
+  /* Six Moods: swipeable row of arches */
+  .m-arches{display:flex!important;gap:16px!important;overflow-x:auto;scroll-snap-type:x mandatory;scroll-padding-inline:16px;margin:0 -16px;padding:10px 16px 18px;scrollbar-width:none}
+  .m-arches::-webkit-scrollbar{display:none}
+  .m-arch{flex:none;width:58vw;max-width:240px;scroll-snap-align:center;transform:none!important}
+  .m-arch > div:last-child{font-size:13px!important}
+
+  /* Try the Look */
+  .m-trystage{min-height:440px!important}
+  #try > div > div:first-child{padding:36px 16px 0!important}
+  #try aside{border-left:0!important;border-top:1px solid #EFE8DD;padding:20px 16px!important}
+
+  /* Pick a Silk: one swipeable deck */
+  .m-silks{flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto;scroll-snap-type:x mandatory;padding:20px 24px 26px!important;gap:16px;scrollbar-width:none}
+  .m-silks::-webkit-scrollbar{display:none}
+  .m-silk{margin:0!important;transform:none!important;scroll-snap-align:center}
+  #silks > div:first-child p{display:none!important}
+  #silks > div:nth-child(2){padding:20px 0 10px!important}
+
+  /* The Rack: filter chips scroll sideways */
+  .m-chips{flex-wrap:nowrap!important;justify-content:flex-start!important;overflow-x:auto;margin:22px -16px 0!important;padding:0 16px 4px;scrollbar-width:none}
+  .m-chips::-webkit-scrollbar{display:none}
+  .m-chips > button{flex:none;height:44px!important;font-size:15px!important}
+
+  /* The Muse film: just the film, full width */
+  .m-filmgrid{display:block!important}
+  .m-filmside{display:none!important}
+  .m-filmgrid > div:nth-child(2){gap:24px!important}
+  .m-filmgrid > div:nth-child(2) > div:first-child{padding:8px!important}
+}
+
+/* tablets: tidy two-column feel without the phone bar */
+@media (min-width:640px) and (max-width:1023px){
+  .grid5{grid-template-columns:repeat(3,minmax(0,1fr))!important}
+  .m-filmside{display:none!important}
+  .m-filmgrid{grid-template-columns:1fr!important}
+}
+
+/* no hover lifts on touch screens (they stick after a tap) */
+html[data-pointer="touch"] .acc-stat:hover,html[data-pointer="touch"] .coll:hover{transform:none}
+
+/* respect "reduce motion" */
+@media (prefers-reduced-motion:reduce){*{animation-duration:.01ms!important;transition-duration:.01ms!important;scroll-behavior:auto!important}}
