@@ -1,0 +1,9 @@
+/* Home page styles (converted from the design canvas). */
+body{margin:0;background:#fff}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+button{font-family:inherit}
+img{display:block}
+a{color:#7A1424}a:hover{color:#3E0710}
+.nv{font-weight:800!important;background-size:260px auto;background-position:0% 50%;-webkit-background-clip:text;background-clip:text;transition:color .35s ease,-webkit-text-fill-color .35s ease,background-position 2.4s ease}.nv:hover,.nv:focus-visible{color:transparent!important;-webkit-text-fill-color:transparent;background-position:100% 50%;filter:saturate(1.35) brightness(1.15)}.nv0{background-image:url(/assets/images/library/p12.jpg)}.nv1{background-image:url(/assets/images/library/p05.jpg)}.nv2{background-image:url(/assets/images/library/p11.jpg)}.nv3{background-image:url(/assets/images/library/p09.jpg)}.nv4{background-image:url(/assets/images/reels/among-the-silks-poster.jpg)}.nv5{background-image:url(/assets/images/library/p06.jpg)}.nv6{background-image:url(/assets/images/bridal/nithyam-gold.jpg)}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}

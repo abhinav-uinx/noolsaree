@@ -1,0 +1,37 @@
+import React, { useState } from 'react';
+import { api } from '../api';
+import { PageHead } from '../components/ui';
+import PasswordInput from '../../components/PasswordInput';
+import { toast } from '../../components/Toast';
+import { useAdmin } from '../AdminContext';
+
+export default function MyAccount() {
+  const { admin, refresh } = useAdmin();
+  const [name, setName] = useState(admin?.name || '');
+  const [pw, setPw] = useState({ current: '', next: '', again: '' }); const [err, setErr] = useState('');
+  async function saveName() { try { await api(`/api/admin/admins/${admin.uuid}`, { method: 'PATCH', body: { name: name.trim() } }); await refresh(); toast('Name saved'); } catch (e) { toast(e.message); } }
+  async function savePw(e) {
+    e.preventDefault(); setErr('');
+    if (pw.next !== pw.again) { setErr('The two new passwords don’t match.'); return; }
+    try { await api(`/api/admin/admins/${admin.uuid}`, { method: 'PATCH', body: { password: pw.next, current_password: pw.current } }); setPw({ current: '', next: '', again: '' }); toast('Password changed'); }
+    catch (x) { setErr(x.message); }
+  }
+  return (
+    <>
+      <PageHead title="My account" sub={admin?.email} />
+      <section className="adm-card" style={{ maxWidth: 640 }}>
+        <h2>Name</h2>
+        <div className="field"><label htmlFor="mn">Name</label><input id="mn" value={name} onChange={(e) => setName(e.target.value)} /></div>
+        <button className="btn sm" type="button" onClick={saveName}>Save name</button>
+      </section>
+      <form className="adm-card" style={{ maxWidth: 640 }} onSubmit={savePw}>
+        <h2>Change password</h2>
+        <div className="field"><label htmlFor="pc">Current password</label><PasswordInput id="pc" autoComplete="current-password" value={pw.current} onChange={(e) => setPw({ ...pw, current: e.target.value })} /></div>
+        <div className="field"><label htmlFor="pn">New password</label><PasswordInput id="pn" autoComplete="new-password" value={pw.next} onChange={(e) => setPw({ ...pw, next: e.target.value })} /></div>
+        <div className="field"><label htmlFor="pa">Repeat new password</label><PasswordInput id="pa" autoComplete="new-password" value={pw.again} onChange={(e) => setPw({ ...pw, again: e.target.value })} /></div>
+        <div className="err" role="alert">{err}</div>
+        <button className="btn" type="submit">Change password</button>
+      </form>
+    </>
+  );
+}

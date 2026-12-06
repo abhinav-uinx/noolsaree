@@ -1,0 +1,46 @@
+/* Printable A4 invoice */
+.inv-wrap{min-height:100vh;background:#EFE8DC;padding:24px 16px 60px;font-family:Manrope,system-ui,sans-serif;color:#1C1412}
+.inv-bar{max-width:794px;margin:0 auto 14px;display:flex;align-items:center;gap:14px;flex-wrap:wrap;font-size:13px;color:#6B5E58}
+.inv-bar span{flex:1}
+.inv-back{color:#5E0F1C;font-weight:700;text-decoration:none}
+.inv-btn{border:0;background:#5E0F1C;color:#fff;font:inherit;font-weight:800;padding:11px 22px;border-radius:999px;cursor:pointer}
+.inv-btn:hover{background:#7A1424}
+.inv-load,.inv-err{max-width:794px;margin:60px auto;text-align:center;color:#6B5E58}
+.inv-page{max-width:794px;margin:0 auto;background:#fff;padding:44px 48px 34px;box-shadow:0 20px 50px -30px rgba(62,7,16,.45);border-top:6px solid #5E0F1C;font-size:13px;line-height:1.5}
+.inv-head{display:flex;justify-content:space-between;gap:24px;padding-bottom:22px;border-bottom:1px solid #E9DFD0}
+.inv-brand{display:flex;flex-direction:column;gap:10px}
+.inv-logo{display:flex;align-items:flex-end;color:#5E0F1C}
+.inv-logo b{font-family:'Playfair Display',Georgia,serif;font-weight:800;letter-spacing:.3em;font-size:13px;margin:0 0 7px -26px}
+.inv-shop{display:flex;flex-direction:column;color:#5A4E48;max-width:300px}
+.inv-shop strong{color:#1C1412;font-size:14px}
+.inv-title{text-align:right}
+.inv-title h1{margin:0 0 10px;font-family:'Playfair Display',Georgia,serif;font-size:34px;color:#5E0F1C;letter-spacing:.02em}
+.inv-meta{margin-left:auto;border-collapse:collapse}
+.inv-meta th{text-align:left;font-weight:600;color:#8C7F78;padding:2px 14px 2px 0}
+.inv-meta td{text-align:right;font-weight:700;padding:2px 0;font-variant-numeric:tabular-nums}
+.inv-parties{display:grid;grid-template-columns:repeat(3,1fr);gap:20px;padding:20px 0}
+.inv-parties h3{margin:0 0 6px;font-size:10.5px;letter-spacing:.18em;text-transform:uppercase;color:#A7802A}
+.inv-parties p{margin:0;color:#3A302C}
+.inv-items{width:100%;border-collapse:collapse;margin-top:4px}
+.inv-items th{background:#F8F2E7;color:#5E0F1C;font-size:11px;letter-spacing:.06em;text-transform:uppercase;text-align:left;padding:9px 8px;border-bottom:1px solid #E3D3B6}
+.inv-items td{padding:10px 8px;border-bottom:1px solid #F0E9DE;vertical-align:top;font-variant-numeric:tabular-nums}
+.inv-items td small{display:block;color:#8C7F78;font-size:11px}
+.inv-items .r{text-align:right;white-space:nowrap}
+.inv-items tr.off td{color:#A79B94}.inv-items tr.off b{text-decoration:line-through}
+.inv-bottom{display:flex;justify-content:space-between;gap:30px;margin-top:18px}
+.inv-notes{flex:1;color:#6B5E58;font-size:12px}.inv-notes p{margin:0 0 6px}
+.inv-totals{border-collapse:collapse;min-width:260px}
+.inv-totals th{text-align:left;font-weight:600;color:#5A4E48;padding:5px 0}
+.inv-totals td{text-align:right;padding:5px 0 5px 24px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.inv-totals .grand th,.inv-totals .grand td{border-top:2px solid #5E0F1C;padding-top:9px;font-size:16px;font-weight:800;color:#1C1412}
+.inv-totals .paid th,.inv-totals .paid td{color:#8C6A1E;font-weight:700}
+.inv-foot{margin-top:34px;padding-top:12px;border-top:1px solid #E9DFD0;text-align:center;color:#A79B94;font-size:11px}
+@media (max-width:640px){.inv-page{padding:26px 18px}.inv-head{flex-direction:column}.inv-title{text-align:left}.inv-meta{margin-left:0}.inv-parties{grid-template-columns:1fr}.inv-bottom{flex-direction:column}}
+@page{size:A4;margin:12mm}
+@media print{
+  .no-print{display:none!important}
+  .inv-wrap{background:#fff;padding:0;min-height:0}
+  .inv-page{box-shadow:none;max-width:none;padding:0 2mm;border-top:5px solid #5E0F1C}
+  .inv-items tr{break-inside:avoid}
+  *{-webkit-print-color-adjust:exact;print-color-adjust:exact}
+}

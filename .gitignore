@@ -1,0 +1,17 @@
+# Local environment files
+.env
+.env.*
+!.env.example
+
+# Dependencies, builds and caches
+.venv/
+node_modules/
+/frontend/dist/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Local logs and OS metadata
+*.log
+Thumbs.db
+.DS_Store

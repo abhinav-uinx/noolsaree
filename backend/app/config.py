@@ -1,0 +1,43 @@
+"""Settings loaded from backend/.env (never hard-code secrets)."""
+from __future__ import annotations
+
+import os
+from dataclasses import dataclass, field
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+BACKEND_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(BACKEND_DIR / ".env")
+
+
+def _bool(name: str, default: bool = False) -> bool:
+    return os.getenv(name, str(default)).strip().lower() in {"1", "true", "yes", "on"}
+
+
+@dataclass(frozen=True)
+class Settings:
+    supabase_url: str = field(default_factory=lambda: os.getenv("SUPABASE_URL", "").rstrip("/"))
+    supabase_secret_key: str = field(default_factory=lambda: os.getenv("SUPABASE_SECRET_KEY", ""))
+    session_secret: str = field(default_factory=lambda: os.getenv("SESSION_SECRET", ""))
+    session_hours: int = field(default_factory=lambda: int(os.getenv("SESSION_HOURS", "8")))
+    cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE"))
+    allowed_origins: list[str] = field(default_factory=lambda: [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()])
+    media_bucket: str = field(default_factory=lambda: os.getenv("MEDIA_BUCKET", "media"))
+    frontend_dist: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIST", str(BACKEND_DIR.parent / "frontend" / "dist"))))
+    debug: bool = field(default_factory=lambda: _bool("DEBUG"))
+
+    def problems(self) -> list[str]:
+        out = []
+        if not self.supabase_url.startswith("https://"):
+            out.append("SUPABASE_URL is missing or not https")
+        if not self.supabase_secret_key:
+            out.append("SUPABASE_SECRET_KEY is missing")
+        elif self.supabase_secret_key.startswith("sb_publishable_"):
+            out.append("SUPABASE_SECRET_KEY must be the secret key, not the publishable key")
+        if len(self.session_secret) < 32:
+            out.append("SESSION_SECRET must be at least 32 characters")
+        return out
+
+
+settings = Settings()
