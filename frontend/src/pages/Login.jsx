@@ -51,7 +51,9 @@ export default function Login() {
         toast('Welcome back — opening the admin panel'); nav('/admin'); return;
       } catch (ae) {
         if (ae.status === 429) { setErr(ae.message); return; }
-        if (ae.status === 0 && r.error.message === 'offline') { setErr('Can’t reach the shop. Check your internet connection.'); return; }
+        if (ae.status !== 401 && r.error.message !== 'Email not confirmed') {
+          setErr('We couldn’t complete the sign-in check. Please try again in a moment.'); return;
+        }
       }
       if (r.error.message === 'Email not confirmed') { setErr('Please confirm your email first — check your inbox, or get a fresh link below.'); setResend(true); }
       else setErr('That email and password don’t match.');

@@ -38,6 +38,10 @@ export async function api(path, { method = 'GET', body, form } = {}) {
   return data;
 }
 
-export const adminLogin = (email, password) => api('/api/auth/admin/login', { method: 'POST', body: { email, password } });
+export async function adminLogin(email, password) {
+  const session = await api('/api/auth/admin/login', { method: 'POST', body: { email, password } });
+  if (!session?.admin?.uuid) throw new ApiError(502, 'Admin sign-in is temporarily unavailable.');
+  return session;
+}
 export const adminLogout = () => api('/api/auth/admin/logout', { method: 'POST' });
 export const adminMe = () => api('/api/auth/admin/me');
