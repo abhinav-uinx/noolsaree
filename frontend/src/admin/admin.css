@@ -164,3 +164,7 @@ textarea.mono{width:100%;border:1px solid #E3D9CB;border-radius:12px;padding:10p
 .cu-items small{display:block;font-weight:500;color:var(--muted)}
 .cu-items .off{opacity:.55}.cu-items .off span{text-decoration:line-through}
 @media (max-width:1000px){.cu-top{grid-template-columns:1fr}.cu-stats{grid-template-columns:repeat(2,1fr)}}
+.sess-list{list-style:none;margin:0 0 10px;padding:0;display:flex;flex-direction:column;gap:8px}
+.sess-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
+.sess-list small{display:block;margin-top:2px}
+.sess-list .pill{margin-left:8px}

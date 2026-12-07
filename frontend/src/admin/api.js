@@ -2,7 +2,7 @@
    The session lives in an HttpOnly cookie (JavaScript can't read it); every change
    also sends the CSRF token the server bound to that session. */
 function csrf() {
-  const m = document.cookie.match(/(?:^|;\s*)ns_csrf=([^;]+)/);
+  const m = document.cookie.match(/(?:^|;\s*)(?:__Host-)?ns_csrf=([^;]+)/);   // __Host- prefix on https
   return m ? decodeURIComponent(m[1]) : '';
 }
 

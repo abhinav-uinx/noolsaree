@@ -230,3 +230,41 @@ create trigger on_auth_user_created after insert on auth.users for each row exec
 
 -- ---------- storage ----------
 -- Public bucket "media" for uploaded images/videos. Only the backend uploads.
+
+
+-- ---------------------------------------------------------------------------
+-- Security hardening (applied as migration "security_hardening_sessions_ratelimit_audit")
+-- ---------------------------------------------------------------------------
+create or replace function public.is_admin() returns boolean
+  language sql stable security invoker set search_path = public
+as $$ select coalesce(auth.role() = 'service_role', false); $$;
+
+create table public.admin_sessions (
+  id uuid primary key,
+  admin_uuid uuid not null references public.admin(uuid) on delete cascade,
+  ua_hash text not null check (length(ua_hash) = 32),
+  ip_hash text not null check (length(ip_hash) = 32),
+  device text not null default '' check (length(device) <= 120),
+  created_at timestamptz not null default now(),
+  last_seen_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  revoked_at timestamptz
+);
+create table public.api_rate_limits (
+  key text not null check (length(key) <= 200),
+  window_start timestamptz not null,
+  hits integer not null default 0,
+  primary key (key, window_start)
+);
+-- hit_rate_limit(key, limit, window_seconds) → 0 or seconds to wait (service role only)
+create table public.admin_audit_log (
+  id bigint generated always as identity primary key,
+  admin_uuid uuid references public.admin(uuid) on delete set null,
+  admin_email text not null default '',
+  method text not null check (method in ('POST','PUT','PATCH','DELETE')),
+  path text not null,
+  status integer not null,
+  ip_hash text not null default '',
+  at timestamptz not null default now()
+);
+-- all three: RLS enabled + forced, no policies, revoked from anon/authenticated

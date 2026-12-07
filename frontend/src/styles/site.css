@@ -418,3 +418,12 @@ a.pc2-add{font-size:12px}
   .acc-thumbs{grid-template-columns:repeat(3,1fr)}
   .grid2f{grid-template-columns:1fr}
 }
+
+/* phone number with country code */
+.phonef-row{position:relative;display:flex;align-items:stretch;border:1px solid var(--line,#E5DCCB);border-radius:14px;background:#fff;overflow:hidden}
+.phonef-row:focus-within{border-color:#C9A24A;box-shadow:0 0 0 3px rgba(201,162,74,.18)}
+.phonef-row select{position:absolute;left:0;top:0;bottom:0;width:104px;opacity:0;cursor:pointer;z-index:2}
+.phonef-code{flex:none;width:104px;display:flex;align-items:center;justify-content:center;gap:6px;font-weight:700;font-size:15px;border-right:1px solid var(--line,#E5DCCB);background:#FBF7F0;color:#3A302C}
+.phonef-code::after{content:'▾';font-size:11px;color:#8C7F78}
+.phonef-row input{flex:1;min-width:0;border:0!important;box-shadow:none!important;border-radius:0!important;background:transparent;outline:none}
+.phonef-hint{display:block;margin-top:5px;font-size:12px;color:#8C7F78;letter-spacing:.02em}

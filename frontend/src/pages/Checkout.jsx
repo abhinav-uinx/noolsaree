@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import Page from '../components/Layout';
 import useStore from '../lib/useStore';
+import PhoneInput from '../components/PhoneInput';
+import { joinPhone, phoneProblem, splitPhone } from '../lib/phone';
 
 const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
 const saved = () => { try { return JSON.parse(localStorage.getItem('ns_addr') || '{}'); } catch { return {}; } };
@@ -14,6 +16,11 @@ export default function Checkout() {
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setA({ ...a, [k]: e.target.value });
   React.useEffect(() => { if (NS.profile) setA((x) => ({ ...x, name: x.name || NS.profile.name, phone: x.phone || NS.profile.phone })); }, [NS.profile]);
+  const ph = splitPhone(a.phone);
+  const [phIso, setPhIso] = useState(null);           // the country picked here (keeps the choice while typing)
+  const iso = phIso || ph.iso;
+  const setPhone = (nextIso, local) => { setPhIso(nextIso); setA((x) => ({ ...x, phone: local ? joinPhone(nextIso, local) : '', _local: local })); };
+  const local = a._local !== undefined ? a._local : ph.local;
 
   if (!NS.sb || !NS.catalog) return <Page title="Checkout"><h1 className="pagetitle">Checkout</h1><p className="muted" style={{ marginTop: 20 }}>Loading…</p></Page>;
   if (!NS.user) return <Page title="Checkout"><div className="empty" style={{ marginTop: 30 }}><h2>Sign in to place your order</h2><p className="muted">Your bag is kept — sign in and you’ll come straight back here.</p><Link className="btn" to="/login?next=/checkout">Sign in or create account</Link></div></Page>;
@@ -24,12 +31,13 @@ export default function Checkout() {
 
   async function place(e) {
     e.preventDefault();
-    const ship = Object.fromEntries(Object.entries(a).map(([k, v]) => [k, String(v || '').trim()]));
+    const pp = phoneProblem(iso, local);
+    if (pp) { setErr(pp); return; }
+    const ship = Object.fromEntries(Object.entries({ ...a, phone: joinPhone(iso, local) }).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, String(v || '').trim()]));
     for (const [k, label] of [['name', 'your name'], ['phone', 'a mobile number'], ['line1', 'the street address'], ['city', 'the city'], ['state', 'the state'], ['pincode', 'the PIN code']]) {
       if (!ship[k]) { setErr(`Please enter ${label}.`); return; }
     }
     if (!/^[1-9][0-9]{5}$/.test(ship.pincode)) { setErr('Enter a valid 6-digit PIN code.'); return; }
-    if (!/^(91)?[6-9][0-9]{9}$/.test(ship.phone.replace(/[^0-9]/g, ''))) { setErr('Enter a valid 10-digit mobile number.'); return; }
     setErr(''); setBusy(true);
     const r = await NS.sb.rpc('place_order', { p_ship: ship, p_note: note, p_payment: pay });
     if (r.error) { setBusy(false); setErr(r.error.message); return; }
@@ -47,7 +55,7 @@ export default function Checkout() {
           <h2 style={{ fontSize: 24 }}>Delivery address</h2>
           <div className="two" style={{ marginTop: 14 }}>
             {F({ id: 'name', label: 'Full name', autoComplete: 'name' })}
-            {F({ id: 'phone', label: 'Mobile number (for delivery & WhatsApp)', type: 'tel', autoComplete: 'tel', inputMode: 'tel', placeholder: '98765 43210' })}
+            <PhoneInput id="phone" label="Mobile number (for delivery & WhatsApp)" iso={iso} local={local} onChange={setPhone} />
           </div>
           {F({ id: 'line1', label: 'House / flat, street', autoComplete: 'address-line1' })}
           {F({ id: 'line2', label: 'Area, landmark (optional)', autoComplete: 'address-line2' })}

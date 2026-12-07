@@ -4,6 +4,8 @@ import AccountPage from '../../components/AccountPage';
 import PasswordInput from '../../components/PasswordInput';
 import { toast } from '../../components/Toast';
 import useStore from '../../lib/useStore';
+import PhoneInput from '../../components/PhoneInput';
+import { joinPhone, phoneProblem, splitPhone } from '../../lib/phone';
 
 /** /account/settings — personal details, email and password. */
 export default function Settings() {
@@ -23,15 +25,18 @@ export default function Settings() {
 }
 
 function Details({ NS }) {
-  const [name, setName] = useState(''); const [phone, setPhone] = useState('');
+  const [name, setName] = useState(''); const [iso, setIso] = useState('IN'); const [local, setLocal] = useState('');
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
-  useEffect(() => { setName(NS.profile?.name || NS.user.user_metadata?.full_name || ''); setPhone(NS.profile?.phone || ''); }, [NS.profile?.name, NS.profile?.phone]);
+  useEffect(() => {
+    setName(NS.profile?.name || NS.user.user_metadata?.full_name || '');
+    const p = splitPhone(NS.profile?.phone || ''); setIso(p.iso); setLocal(p.local);
+  }, [NS.profile?.name, NS.profile?.phone]);
   async function save(e) {
     e.preventDefault(); setErr('');
     if (!name.trim()) { setErr('Enter your name.'); return; }
-    if (phone && !/^[0-9+\- ]{8,20}$/.test(phone.trim())) { setErr('Enter a valid mobile number.'); return; }
+    if (local.trim()) { const pp = phoneProblem(iso, local); if (pp) { setErr(pp); return; } }
     setBusy(true);
-    const r = await NS.saveProfile({ name: name.trim(), phone: phone.trim() });
+    const r = await NS.saveProfile({ name: name.trim(), phone: joinPhone(iso, local) });
     setBusy(false);
     if (r.error) setErr(r.error.message); else toast('Details saved');
   }
@@ -40,7 +45,7 @@ function Details({ NS }) {
       <div className="acc-card-h"><h2>Personal details</h2></div>
       <div className="grid2f">
         <div className="field"><label htmlFor="sName">Full name</label><input id="sName" autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} /></div>
-        <div className="field"><label htmlFor="sPhone">Mobile number</label><input id="sPhone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="98765 43210" /></div>
+        <PhoneInput id="sPhone" label="Mobile number (for delivery & WhatsApp)" iso={iso} local={local} onChange={(i, l) => { setIso(i); setLocal(l); }} />
       </div>
       <div className="err" role="alert">{err}</div>
       <button className="btn" type="submit" disabled={busy}>{busy ? 'Saving…' : 'Save details'}</button>
