@@ -28,7 +28,7 @@ export default function Liked() {
                   <div className="muted kicker">{p.type_label || p.kind}</div>
                   <h3>{p.name}</h3>
                   <div><Price product={p} /></div>
-                  <button className={`btn sm ${inBag ? 'ghost' : ''}`} type="button" aria-pressed={inBag} onClick={async () => { const on = await NS.toggleCart(p.id); toast(on ? 'Added to bag' : 'Removed from bag'); }}>{inBag ? 'In bag · remove' : 'Move to bag'}</button>
+                  <button className={`btn sm ${inBag ? 'ghost' : ''}`} type="button" aria-pressed={inBag} onClick={async () => { const on = await NS.toggleCart(p.id); toast(on === 'soldout' ? 'Sorry, no more pieces in stock' : on ? 'Added to bag' : 'Removed from bag'); }}>{inBag ? 'In bag · remove' : 'Move to bag'}</button>
                 </div>
               </article>); })}
           </div>

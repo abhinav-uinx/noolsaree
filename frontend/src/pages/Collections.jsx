@@ -176,7 +176,7 @@ function Card({ p, NS }) {
           <Price product={p} />
           {needsSize(p) ? <Link className="pc2-add" to={productUrl(p)} aria-label={`Choose a size for ${p.name}`}>Size</Link> : (
             <button type="button" className={`pc2-add${inBag ? ' in' : ''}`} aria-pressed={inBag} aria-label={inBag ? `Remove ${p.name} from bag` : `Add ${p.name} to bag`}
-              onClick={async () => { const on = await NS.toggleCart(p.id); toast(on ? 'Added to bag' : 'Removed from bag'); }}>{inBag ? '✓' : '+'}</button>
+              onClick={async () => { const on = await NS.toggleCart(p.id); toast(on === 'soldout' ? 'Sorry, no more pieces in stock' : on ? 'Added to bag' : 'Removed from bag'); }}>{inBag ? '✓' : '+'}</button>
           )}
         </div>
       </div>

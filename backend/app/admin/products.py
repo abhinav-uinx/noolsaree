@@ -30,6 +30,7 @@ class ProductIn(BaseModel):
     collection_id: int | None = None
     sort: int = Field(0, ge=-10000, le=10000)
     active: bool = True
+    stock: int = Field(10, ge=0, le=100_000)
     meta: dict = Field(default_factory=dict)
     linked_ids: list[int] | None = Field(None, max_length=40)
 
@@ -59,6 +60,10 @@ class PriceIn(BaseModel):
 
 class ActiveIn(BaseModel):
     active: bool
+
+
+class StockIn(BaseModel):
+    stock: int = Field(ge=0, le=100_000)
 
 
 async def _links(pid: int, ids: list[int]) -> None:
@@ -106,6 +111,12 @@ async def update_product(pid: int, body: ProductIn, admin=AdminDep):
 @router.patch("/{pid}/active")
 async def set_active(pid: int, body: ActiveIn, admin=AdminDep):
     return one(await sb.update("products", {"id": f"eq.{pid}"}, {"active": body.active}), "Product")
+
+
+@router.patch("/{pid}/stock")
+async def set_stock(pid: int, body: StockIn, admin=AdminDep):
+    """Manual stock count (e.g. after a physical stock-take or new arrivals)."""
+    return one(await sb.update("products", {"id": f"eq.{pid}"}, {"stock": body.stock}), "Product")
 
 
 @router.put("/{pid}/links")

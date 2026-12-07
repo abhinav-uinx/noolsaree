@@ -30,6 +30,7 @@ create table public.products (
   collection_id bigint references public.collections(id) on delete set null,
   sort int not null default 0,
   active boolean not null default true,
+  stock integer not null default 10 check (stock >= 0),   -- reduced by place_order, restored when an item is cancelled
   meta jsonb not null default '{}'::jsonb,         -- colours / photo position / bridal fabric
   updated_at timestamptz not null default now()
 );

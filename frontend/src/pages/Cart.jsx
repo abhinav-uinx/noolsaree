@@ -55,7 +55,7 @@ export default function Cart() {
             <div className="pgrid">
               {pairs.slice(0, 8).map((q) => (
                 <div className="pc" key={q.id}><img src={q.image} alt={q.name} /><div><b>{q.name}</b><Price product={q} /><br />
-                  <button className="btn sm" type="button" style={{ marginTop: 10 }} onClick={async () => { await NS.addToCart(q.id); toast('Added to bag'); }}>Add</button></div></div>
+                  <button className="btn sm" type="button" style={{ marginTop: 10 }} onClick={async () => { const ok = await NS.addToCart(q.id); toast(ok ? 'Added to bag' : 'Sorry, no more pieces in stock'); }}>Add</button></div></div>
               ))}
             </div>
           </section>

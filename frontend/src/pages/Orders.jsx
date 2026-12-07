@@ -85,7 +85,7 @@ function OrderCard({ o, NS, onCancel, onComplain, track }) {
     : o.status === 'cancelled' ? <div className="st bad">Cancelled{o.cancelled_at ? ` on ${d(o.cancelled_at)}` : ''}</div>
       : o.status === 'returned' ? <div className="st bad">Returned</div>
         : <div className="st">Arriving by {d(o.expected_delivery, { weekday: 'short', day: 'numeric', month: 'short' })}</div>;
-  const addr = [o.ship_line1, o.ship_line2, o.ship_city, `${o.ship_state} ${o.ship_pincode}`.trim(), o.ship_country].filter(Boolean).join(', ');
+  const addr = [o.ship_line1, o.ship_line2, o.ship_city, `${o.ship_state} ${o.ship_pincode}`].filter(Boolean).join(', ');
   return (
     <article className="order" ref={ref} id={`order-${o.order_number}`}>
       <div className="ohead">
@@ -143,7 +143,7 @@ function Item({ o, i, open, pendingWhole, NS, onCancel, onComplain }) {
         {open && active && !(canc && canc.status === 'pending') && !pendingWhole && <button className="btn ghost" type="button" onClick={() => onCancel(i)}>Cancel this item</button>}
         {inWindow && active && !compOpen && <button className="btn" type="button" onClick={() => onComplain(i)}>Raise a complaint</button>}
         {iwa && <a className="btn ghost" href={iwa} target="_blank" rel="noopener noreferrer">Ask on WhatsApp</a>}
-        {i.product_id && NS.product(i.product_id) && <button className="btn ghost" type="button" onClick={async () => { await NS.addToCart(i.product_id, i.size || ''); toast('Added to bag'); }}>Buy it again</button>}
+        {i.product_id && NS.product(i.product_id) && <button className="btn ghost" type="button" onClick={async () => { const ok = await NS.addToCart(i.product_id, i.size || ''); toast(ok ? 'Added to bag' : 'Sorry, no more pieces in stock'); }}>Buy it again</button>}
       </div>
     </div>
   );

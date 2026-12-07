@@ -6,7 +6,7 @@ import { PageHead, fmt } from '../components/ui';
 import { toast } from '../../components/Toast';
 import { KINDS, SECTIONS, img } from './SareeList';
 
-const EMPTY = { sku: '', name: '', type_label: '', kind: 'saree', price: 0, discount_pct: 0, image: '', image_back: '', model_image: '', tags: [], sections: [], collection_id: null, sort: 100, active: true, meta: {}, linked_ids: [] };
+const EMPTY = { sku: '', name: '', type_label: '', kind: 'saree', price: 0, discount_pct: 0, image: '', image_back: '', model_image: '', tags: [], sections: [], collection_id: null, sort: 100, active: true, stock: 10, meta: {}, linked_ids: [] };
 
 export default function SareeEditor() {
   const { id } = useParams();
@@ -39,7 +39,7 @@ export default function SareeEditor() {
   async function save(e) {
     e.preventDefault(); setErr('');
     let m; try { m = JSON.parse(meta || '{}'); } catch { setErr('Display details must be valid JSON.'); return; }
-    const body = { ...p, price: Math.round(+p.price || 0), discount_pct: Math.round(+p.discount_pct || 0), sort: +p.sort || 0, meta: m,
+    const body = { ...p, price: Math.round(+p.price || 0), discount_pct: Math.round(+p.discount_pct || 0), sort: +p.sort || 0, stock: Math.max(0, Math.round(+p.stock || 0)), meta: m,
       collection_id: p.collection_id ? +p.collection_id : null, tags: typeof p.tags === 'string' ? p.tags.split(',') : p.tags };
     delete body.id; delete body.links; delete body.updated_at;
     setBusy(true);
@@ -80,7 +80,9 @@ export default function SareeEditor() {
           <div className="grid2">
             <div className="field"><label htmlFor="price">Price (₹ MRP)</label><input id="price" type="number" min="0" value={p.price} onChange={set('price')} /></div>
             <div className="field"><label htmlFor="disc">Discount % (0–90)</label><input id="disc" type="number" min="0" max="90" value={p.discount_pct} onChange={set('discount_pct')} /></div>
+            <div className="field"><label htmlFor="stock">Pieces in stock</label><input id="stock" type="number" min="0" max="100000" value={p.stock} onChange={set('stock')} /></div>
           </div>
+          <p className="muted small">Orders reduce this automatically and cancellations give it back. Change it here whenever new pieces arrive.</p>
           <p className="muted">Customers pay <b className="price">{fmt(sale)}</b>{p.discount_pct > 0 && <> instead of {fmt(p.price)}</>}. A bigger site-wide sale overrides this.</p>
           <h2 style={{ marginTop: 18 }}>Photos</h2>
           <ImagePicker label="Main photo" value={p.image} onChange={set('image')} folder={folder} />

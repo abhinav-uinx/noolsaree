@@ -3,16 +3,16 @@ import { Link, useNavigate } from 'react-router-dom';
 import Page from '../components/Layout';
 import useStore from '../lib/useStore';
 import PhoneInput from '../components/PhoneInput';
-import { joinPhone, phoneProblem, splitPhone } from '../lib/phone';
+import { cleanLocal, joinPhone, phoneProblem, splitPhone } from '../lib/phone';
 
 const STATES = ['Andaman and Nicobar Islands', 'Andhra Pradesh', 'Arunachal Pradesh', 'Assam', 'Bihar', 'Chandigarh', 'Chhattisgarh', 'Dadra and Nagar Haveli and Daman and Diu', 'Delhi', 'Goa', 'Gujarat', 'Haryana', 'Himachal Pradesh', 'Jammu and Kashmir', 'Jharkhand', 'Karnataka', 'Kerala', 'Ladakh', 'Lakshadweep', 'Madhya Pradesh', 'Maharashtra', 'Manipur', 'Meghalaya', 'Mizoram', 'Nagaland', 'Odisha', 'Puducherry', 'Punjab', 'Rajasthan', 'Sikkim', 'Tamil Nadu', 'Telangana', 'Tripura', 'Uttar Pradesh', 'Uttarakhand', 'West Bengal'];
+const COUNTRY_NAMES = ['India', 'Saudi Arabia', 'United Arab Emirates', 'Qatar', 'Kuwait', 'Oman', 'Bahrain', 'Singapore', 'Malaysia', 'United Kingdom', 'United States', 'Australia'];
 const saved = () => { try { return JSON.parse(localStorage.getItem('ns_addr') || '{}'); } catch { return {}; } };
 
 export default function Checkout() {
   const NS = useStore();
   const nav = useNavigate();
   const [a, setA] = useState(() => ({ name: '', phone: '', country: 'India', line1: '', line2: '', city: '', state: '', pincode: '', ...saved() }));
-  const isIndia = a.country.trim().toLowerCase() === 'india';
   const [note, setNote] = useState(''); const [pay, setPay] = useState('cod');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setA({ ...a, [k]: e.target.value });
@@ -21,7 +21,9 @@ export default function Checkout() {
   const [phIso, setPhIso] = useState(null);           // the country picked here (keeps the choice while typing)
   const iso = phIso || ph.iso;
   const setPhone = (nextIso, local) => { setPhIso(nextIso); setA((x) => ({ ...x, phone: local ? joinPhone(nextIso, local) : '', _local: local })); };
-  const local = a._local !== undefined ? a._local : ph.local;
+  const local = cleanLocal(iso, a._local !== undefined ? a._local : ph.local);
+
+  const inIndia = (a.country || '').trim().toLowerCase() === 'india';
 
   if (!NS.sb || !NS.catalog) return <Page title="Checkout"><h1 className="pagetitle">Checkout</h1><p className="muted" style={{ marginTop: 20 }}>Loading…</p></Page>;
   if (!NS.user) return <Page title="Checkout"><div className="empty" style={{ marginTop: 30 }}><h2>Sign in to place your order</h2><p className="muted">Your bag is kept — sign in and you’ll come straight back here.</p><Link className="btn" to="/login?next=/checkout">Sign in or create account</Link></div></Page>;
@@ -35,11 +37,11 @@ export default function Checkout() {
     const pp = phoneProblem(iso, local);
     if (pp) { setErr(pp); return; }
     const ship = Object.fromEntries(Object.entries({ ...a, phone: joinPhone(iso, local) }).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, String(v || '').trim()]));
-    for (const [k, label] of [['name', 'your name'], ['phone', 'a mobile number'], ['country', 'the country'], ['line1', 'the street address'], ['city', 'the city']]) {
+    for (const [k, label] of [['name', 'your name'], ['phone', 'a mobile number'], ['country', 'the country'], ['line1', 'the address'], ['city', 'the city'], ['state', 'the state'], ['pincode', 'the PIN / postal code']]) {
       if (!ship[k]) { setErr(`Please enter ${label}.`); return; }
     }
-    if (isIndia && !STATES.includes(ship.state)) { setErr('Please choose the state.'); return; }
-    if (isIndia && !/^[1-9][0-9]{5}$/.test(ship.pincode)) { setErr('Enter a valid 6-digit PIN code.'); return; }
+    if (inIndia && !/^[1-9][0-9]{5}$/.test(ship.pincode)) { setErr('Enter a valid 6-digit PIN code.'); return; }
+    ship.line2 = '';  // single "Address" box
     setErr(''); setBusy(true);
     const r = await NS.sb.rpc('place_order', { p_ship: ship, p_note: note, p_payment: pay });
     if (r.error) { setBusy(false); setErr(r.error.message); return; }
@@ -59,16 +61,17 @@ export default function Checkout() {
             {F({ id: 'name', label: 'Full name', autoComplete: 'name' })}
             <PhoneInput id="phone" label="Mobile number (for delivery & WhatsApp)" iso={iso} local={local} onChange={setPhone} />
           </div>
-          {F({ id: 'country', label: 'Country', autoComplete: 'country-name', required: true })}
-          {F({ id: 'line1', label: 'House / flat, street', autoComplete: 'address-line1' })}
-          {F({ id: 'line2', label: 'Area, landmark (optional)', autoComplete: 'address-line2' })}
+          <div className="field"><label htmlFor="country">Country</label>
+            <input id="country" list="ns-countries" value={a.country || ''} onChange={(e) => setA({ ...a, country: e.target.value, state: e.target.value.trim().toLowerCase() === 'india' ? a.state : '' })} autoComplete="country-name" />
+            <datalist id="ns-countries">{COUNTRY_NAMES.map((c) => <option key={c} value={c} />)}</datalist></div>
+          {F({ id: 'line1', label: 'Address (house / flat, street, area, landmark)', autoComplete: 'street-address' })}
           <div className="two">
             {F({ id: 'city', label: 'City / town', autoComplete: 'address-level2' })}
-            {F({ id: 'pincode', label: isIndia ? 'PIN code' : 'Postal code (if applicable)', inputMode: isIndia ? 'numeric' : 'text', autoComplete: 'postal-code', maxLength: isIndia ? 6 : undefined })}
+            {F({ id: 'pincode', label: inIndia ? 'PIN code' : 'Postal code', inputMode: inIndia ? 'numeric' : 'text', autoComplete: 'postal-code', maxLength: inIndia ? 6 : 12 })}
           </div>
-          {isIndia ? (
-            <div className="field"><label htmlFor="state">State</label><select id="state" autoComplete="address-level1" value={a.state} onChange={set('state')}><option value="">Choose state</option>{STATES.map((s) => <option key={s}>{s}</option>)}</select></div>
-          ) : F({ id: 'state', label: 'State / province (if applicable)', autoComplete: 'address-level1' })}
+          {inIndia
+            ? <div className="field"><label htmlFor="state">State</label><select id="state" value={a.state} onChange={set('state')}><option value="">Choose state</option>{STATES.map((s) => <option key={s}>{s}</option>)}</select></div>
+            : F({ id: 'state', label: 'State / region' })}
           <div className="field"><label htmlFor="note">Note for the atelier (optional)</label><textarea id="note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Blouse measurements, delivery time, gift note…" /></div>
           <h2 style={{ fontSize: 24, marginTop: 10 }}>Payment</h2>
           <div className="paychoice">

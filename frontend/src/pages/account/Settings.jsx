@@ -5,7 +5,7 @@ import PasswordInput from '../../components/PasswordInput';
 import { toast } from '../../components/Toast';
 import useStore from '../../lib/useStore';
 import PhoneInput from '../../components/PhoneInput';
-import { joinPhone, phoneProblem, splitPhone } from '../../lib/phone';
+import { cleanLocal, joinPhone, phoneProblem, splitPhone } from '../../lib/phone';
 
 /** /account/settings — personal details, email and password. */
 export default function Settings() {
@@ -29,7 +29,7 @@ function Details({ NS }) {
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   useEffect(() => {
     setName(NS.profile?.name || NS.user.user_metadata?.full_name || '');
-    const p = splitPhone(NS.profile?.phone || ''); setIso(p.iso); setLocal(p.local);
+    const p = splitPhone(NS.profile?.phone || ''); setIso(p.iso); setLocal(cleanLocal(p.iso, p.local));
   }, [NS.profile?.name, NS.profile?.phone]);
   async function save(e) {
     e.preventDefault(); setErr('');

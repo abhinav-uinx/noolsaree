@@ -30,7 +30,10 @@ begin
   foreach f in array array['name','phone','line1','city','state','pincode'] loop
     if coalesce(trim(p_ship->>f), '') = '' then raise exception 'Please fill in the % field.', f; end if;
   end loop;
-  if (p_ship->>'pincode') !~ '^[1-9][0-9]{5}$' then raise exception 'Enter a valid 6-digit PIN code.'; end if;
+  if lower(coalesce(nullif(trim(p_ship->>'country'), ''), 'India')) = 'india' then
+    if (p_ship->>'pincode') !~ '^[1-9][0-9]{5}$' then raise exception 'Enter a valid 6-digit PIN code.'; end if;
+  elsif length(p_ship->>'pincode') > 12 then raise exception 'Enter a valid postal code.';
+  end if;
   if length(p_ship->>'phone') > 20 or not public.valid_phone(p_ship->>'phone') then raise exception 'Enter a valid mobile number with its country code.'; end if;
   if p_payment not in ('cod','upi_on_confirmation') then raise exception 'Unknown payment method.'; end if;
 
@@ -40,9 +43,10 @@ begin
   select coalesce((value->>'pct')::int, 0) into v_sale from public.site_settings where key = 'sale';
   v_sale := coalesce(v_sale, 0);
 
-  insert into public.orders (customer_uuid, ship_name, ship_phone, ship_line1, ship_line2, ship_city, ship_state, ship_pincode, note, payment_method, expected_delivery)
+  insert into public.orders (customer_uuid, ship_name, ship_phone, ship_line1, ship_line2, ship_city, ship_state, ship_pincode, ship_country, note, payment_method, expected_delivery)
   values (uid, trim(p_ship->>'name'), trim(p_ship->>'phone'), trim(p_ship->>'line1'), coalesce(trim(p_ship->>'line2'),''),
-          trim(p_ship->>'city'), trim(p_ship->>'state'), trim(p_ship->>'pincode'), left(coalesce(p_note,''), 500), p_payment, current_date + 7)
+          trim(p_ship->>'city'), trim(p_ship->>'state'), trim(p_ship->>'pincode'),
+          left(coalesce(nullif(trim(p_ship->>'country'), ''), 'India'), 60), left(coalesce(p_note,''), 500), p_payment, current_date + 7)
   returning id, order_number into v_order, v_no;
 
   for r in select c.qty, c.size, p.* from public.cart_items c join public.products p on p.id = c.product_id

@@ -52,11 +52,18 @@ NS.isWished = (pid) => NS.wish.includes(pid);
 const saveGuest = () => { if (!NS.user) { LS.set('ns_cart', NS.cart); LS.set('ns_wish', NS.wish); } };
 const report = (r) => { if (r?.error) console.error(r.error); return r; };
 
+const stockOf = (pid) => { const p = NS.product(pid); return p && p.stock != null ? +p.stock : Infinity; };
+NS.soldOut = (pid) => stockOf(pid) <= 0;
+/** How many of this piece are in the bag across all sizes. */
+const inBagCount = (pid) => NS.cart.filter((c) => c.product_id === pid).reduce((n, c) => n + (c.qty || 1), 0);
 NS.addToCart = async (pid, size = '', qty = 1) => {
+  const left = stockOf(pid) - inBagCount(pid);
+  if (left < qty) return false;                       // sold out, or the bag already holds every piece
   const line = NS.cart.find((c) => same(c, pid, size));
   if (line) line.qty = Math.min(20, line.qty + qty); else NS.cart = [...NS.cart, { product_id: pid, size, qty }];
   saveGuest(); emit();
   if (NS.user) report(await NS.sb.from('cart_items').upsert({ user_id: NS.user.id, product_id: pid, size, qty: line ? line.qty : qty }, { onConflict: 'user_id,product_id,size' }));
+  return true;
 };
 NS.removeFromCart = async (pid, size) => {
   NS.cart = NS.cart.filter((c) => !same(c, pid, size));
@@ -67,9 +74,11 @@ NS.removeFromCart = async (pid, size) => {
     report(await q);
   }
 };
-NS.toggleCart = async (pid, size) => { if (NS.inCart(pid, size)) { await NS.removeFromCart(pid, size); return false; } await NS.addToCart(pid, size); return true; };
+NS.toggleCart = async (pid, size) => { if (NS.inCart(pid, size)) { await NS.removeFromCart(pid, size); return false; } if (!(await NS.addToCart(pid, size))) return 'soldout'; return true; };
 NS.setQty = async (pid, size, qty) => {
   if (qty < 1) return NS.removeFromCart(pid, size);
+  const others = inBagCount(pid) - ((NS.cart.find((c) => same(c, pid, size)) || {}).qty || 0);
+  qty = Math.min(qty, Math.max(1, stockOf(pid) - others));   // never more than what is in stock
   NS.cart = NS.cart.map((c) => (same(c, pid, size) ? { ...c, qty: Math.min(20, qty) } : c));
   saveGuest(); emit();
   if (NS.user) report(await NS.sb.from('cart_items').update({ qty: Math.min(20, qty) }).eq('user_id', NS.user.id).eq('product_id', pid).eq('size', size || ''));

@@ -168,3 +168,8 @@ textarea.mono{width:100%;border:1px solid #E3D9CB;border-radius:12px;padding:10p
 .sess-list li{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:10px 12px;border:1px solid var(--line);border-radius:12px;background:#fff}
 .sess-list small{display:block;margin-top:2px}
 .sess-list .pill{margin-left:8px}
+
+/* admin stock box */
+.adm-table .stockin{width:74px;padding:6px 8px;border:1px solid #d9cfc2;border-radius:8px;font:inherit}
+.adm-table .stockin.low{border-color:#c9a24a;background:#fff8e6}
+.adm-table .stockin.out{border-color:#b0124e;background:#fdecf2}

@@ -36,8 +36,11 @@ export default function Product() {
     const missing = chosen.find((x) => needsSize(x) && !picked[x.id]?.size);
     if (missing) { setErr(`Choose a size for ${missing.name}.`); return; }
     setErr('');
-    if (!NS.inCart(p.id, needsSize(p) ? size : '')) await NS.addToCart(p.id, needsSize(p) ? size : '');
-    for (const x of chosen) { const s = needsSize(x) ? picked[x.id].size : ''; if (!NS.inCart(x.id, s)) await NS.addToCart(x.id, s); }
+    if (NS.soldOut(p.id)) { setErr(`${p.name} is sold out.`); return; }
+    const gone = [];
+    if (!NS.inCart(p.id, needsSize(p) ? size : '') && !(await NS.addToCart(p.id, needsSize(p) ? size : ''))) gone.push(p.name);
+    for (const x of chosen) { const s = needsSize(x) ? picked[x.id].size : ''; if (!NS.inCart(x.id, s) && !(await NS.addToCart(x.id, s))) gone.push(x.name); }
+    if (gone.length) { setErr(`Sorry, ${gone.join(', ')} ${gone.length > 1 ? 'are' : 'is'} out of stock.`); return; }
     toast(chosen.length ? `${p.name} + ${chosen.length} paired piece${chosen.length > 1 ? 's' : ''} added to bag` : `${p.name} added to bag`);
   }
 
@@ -63,6 +66,7 @@ export default function Product() {
         <div className="pdp-info">
           <div className="eyebrow">{p.type_label || cat.label}</div>
           <h1>{p.name}</h1>
+          {NS.soldOut(p.id) ? <p className="err" style={{ margin: '4px 0' }}>Sold out for now — message us on WhatsApp to be told when it is back.</p> : (p.stock > 0 && p.stock <= 3 && <p className="muted small" style={{ margin: '4px 0', color: '#8C6A1E' }}>Only {p.stock} left</p>)}
           <div className="pdp-price"><Price product={p} />{NS.effective(p).pct > 0 && <span className="muted small"> · inclusive of offer</span>}</div>
           {p.meta?.fabric && <p className="muted">{p.meta.fabric}{p.meta.pallu ? ` · Pallu: ${p.meta.pallu}` : ''}</p>}
           {(p.tags || []).length > 0 && <p className="tags">{p.tags.filter((t) => !['look', 'ornament'].includes(t)).map((t) => <span key={t} className="pill">{t}</span>)}</p>}
@@ -98,7 +102,7 @@ export default function Product() {
           <div className="err" role="alert">{err}</div>
           <div className="pdp-total"><span>{chosen.length ? `${p.name} + ${chosen.length} piece${chosen.length > 1 ? 's' : ''}` : 'Total'}</span><b>{NS.fmt(total)}</b></div>
           <div className="pdp-acts">
-            <button type="button" className="btn" onClick={addAll}>{chosen.length ? `Add ${chosen.length + 1} pieces to bag` : 'Add to bag'}</button>
+            <button type="button" className="btn" onClick={addAll} disabled={NS.soldOut(p.id)}>{NS.soldOut(p.id) ? 'Sold out' : chosen.length ? `Add ${chosen.length + 1} pieces to bag` : 'Add to bag'}</button>
             <button type="button" className="ibtn big" aria-pressed={wished} aria-label={wished ? 'Remove from liked' : 'Save to liked'} onClick={async () => { const on = await NS.toggleWish(p.id); toast(on ? 'Saved to liked' : 'Removed from liked'); }}>
               <svg width="20" height="20" viewBox="0 0 24 24" fill={wished ? 'currentColor' : 'none'} stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 20s-7-4.4-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 10c0 5.6-7 10-7 10z" /></svg>
             </button>
