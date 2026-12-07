@@ -57,9 +57,29 @@ create table public.admin (
   uuid uuid primary key default gen_random_uuid(),
   name text not null default '',
   email text not null unique check (email = lower(email) and position('@' in email) > 1),
-  password text not null check (password like '$2_$%'),
+  -- Argon2id hash of HMAC-SHA256(ADMIN_PEPPER, password); old bcrypt hashes upgrade at next sign-in
+  password text not null check (password like '$argon2id$v=19$m=%' or password like '$2_$%'),
+  pepper_id text check (pepper_id is null or pepper_id ~ '^p[0-9]+$'),
+  session_version integer not null default 1 check (session_version >= 1),   -- bump = sign out everywhere
+  password_changed_at timestamptz not null default now(),
+  last_login_at timestamptz,
   created_at timestamptz not null default now()
 );
+
+-- Admin sign-in attempts (shared lockout across server copies; IPs stored only as keyed hashes)
+create table public.admin_login_events (
+  id bigint generated always as identity primary key,
+  email text not null check (length(email) <= 254),
+  ip_hash text not null check (length(ip_hash) = 32),
+  ok boolean not null,
+  at timestamptz not null default now()
+);
+create index admin_login_events_email_at on public.admin_login_events (email, at desc) where not ok;
+create index admin_login_events_ip_at on public.admin_login_events (ip_hash, at desc) where not ok;
+create index admin_login_events_at on public.admin_login_events (at);
+alter table public.admin_login_events enable row level security;
+alter table public.admin_login_events force row level security;
+revoke all on table public.admin_login_events from anon, authenticated;
 
 -- Customers sign in with Supabase Auth (their passwords live, hashed, in auth.users).
 create table public.customers (

@@ -1,15 +1,18 @@
-"""Admin accounts: uuid, name, email, bcrypt-hashed password, created_at."""
+"""Admin accounts: uuid, name, email, Argon2id-hashed password (+ pepper), created_at."""
 from __future__ import annotations
 
-from fastapi import APIRouter, HTTPException
+from datetime import datetime, timezone
+
+from fastapi import APIRouter, HTTPException, Response
 from pydantic import BaseModel, Field
 
-from ..security import AdminDep, hash_password, password_problem, verify_password
+from ..passwords import PepperMissing, hash_password, is_breached, password_problem, verify_password
+from ..security import AdminDep, start_session
 from ..supabase import sb
 from .common import one
 
 router = APIRouter(prefix="/api/admin/admins", tags=["admins"])
-PUBLIC = "uuid,name,email,created_at"   # the password hash is never sent to the browser
+PUBLIC = "uuid,name,email,created_at,last_login_at,password_changed_at"   # the password hash is never sent to the browser
 
 
 class AdminIn(BaseModel):
@@ -24,9 +27,16 @@ class AdminPatch(BaseModel):
     current_password: str | None = Field(None, max_length=200)
 
 
-def _check(pw: str) -> None:
-    if (p := password_problem(pw)):
+async def _check(pw: str, email: str = "") -> None:
+    if (p := password_problem(pw, email)):
         raise HTTPException(422, f"Password: {p}")
+    if await is_breached(pw):
+        raise HTTPException(422, "Password: this password has appeared in a known data breach. Please choose a different one.")
+
+
+def _stored(pw: str) -> dict:
+    h, pepper_id = hash_password(pw)
+    return {"password": h, "pepper_id": pepper_id, "password_changed_at": datetime.now(timezone.utc).isoformat()}
 
 
 @router.get("")
@@ -36,30 +46,37 @@ async def list_admins(admin=AdminDep):
 
 @router.post("", status_code=201)
 async def create_admin(body: AdminIn, admin=AdminDep):
-    _check(body.password)
     email = body.email.strip().lower()
+    await _check(body.password, email)
     if await sb.select("admin", {"email": f"eq.{email}", "select": "uuid"}):
         raise HTTPException(409, "That email is already an admin.")
-    row = one(await sb.insert("admin", {"name": body.name.strip(), "email": email, "password": hash_password(body.password)}))
-    return {k: row[k] for k in PUBLIC.split(",")}
+    row = one(await sb.insert("admin", {"name": body.name.strip(), "email": email, **_stored(body.password)}))
+    return {k: row.get(k) for k in PUBLIC.split(",")}
 
 
 @router.patch("/{uid}")
-async def update_admin(uid: str, body: AdminPatch, admin=AdminDep):
+async def update_admin(uid: str, body: AdminPatch, response: Response, admin=AdminDep):
     data = {}
     if body.name:
         data["name"] = body.name.strip()
     if body.password:
-        _check(body.password)
+        target = one(await sb.select("admin", {"uuid": f"eq.{uid}", "select": "email,password,pepper_id,session_version"}), "Admin")
+        await _check(body.password, target["email"])
         if uid == admin["uuid"]:   # changing your own password needs the current one
-            me = one(await sb.select("admin", {"uuid": f"eq.{uid}", "select": "password"}))
-            if not verify_password(body.current_password or "", me["password"]):
+            try:
+                ok, _ = verify_password(body.current_password or "", target["password"], target.get("pepper_id"))
+            except PepperMissing:
+                raise HTTPException(503, "ADMIN_PEPPER is missing on this server.")
+            if not ok:
                 raise HTTPException(403, "Your current password is not correct.")
-        data["password"] = hash_password(body.password)
+        data.update(_stored(body.password))
+        data["session_version"] = int(target.get("session_version") or 1) + 1   # signs out all other sessions
     if not data:
         raise HTTPException(422, "Nothing to change.")
     row = one(await sb.update("admin", {"uuid": f"eq.{uid}"}, data), "Admin")
-    return {k: row[k] for k in PUBLIC.split(",")}
+    if body.password and uid == admin["uuid"]:   # keep *this* browser signed in with a fresh session
+        start_session(response, row)
+    return {k: row.get(k) for k in PUBLIC.split(",")}
 
 
 @router.delete("/{uid}")

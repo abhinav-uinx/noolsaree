@@ -16,13 +16,13 @@ export default function AdminLogin() {
   async function submit(e) {
     e.preventDefault(); setErr(''); setBusy(true);
     try { await adminLogin(email.trim(), password); await refresh(); nav(next, { replace: true }); }
-    catch (x) { setErr(x.message); }
+    catch (x) { setErr(x.status === 404 || x.status === 0 || x.status === 502 ? 'Admin sign-in isn’t reachable on this site right now — the server part of the website isn’t running. Please try again shortly.' : x.message); }
     finally { setBusy(false); }
   }
   return (
     <div className="adm-login">
       <form onSubmit={submit} className="adm-login-card" noValidate>
-        <div className="adm-brand"><Logo width={110} id="nlAdmLogin" /><span>SAREE · ADMIN</span></div>
+        <div className="adm-brand"><Logo width={110} id="nlAdmLogin" /><span>SAREE’S · ADMIN</span></div>
         <h1>Admin sign in</h1>
         <div className="field"><label htmlFor="aEmail">Email</label><input id="aEmail" type="email" autoComplete="username" value={email} onChange={(e) => setEmail(e.target.value)} required /></div>
         <div className="field"><label htmlFor="aPass">Password</label><PasswordInput id="aPass" autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} required /></div>

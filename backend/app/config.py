@@ -20,12 +20,19 @@ class Settings:
     supabase_url: str = field(default_factory=lambda: os.getenv("SUPABASE_URL", "").rstrip("/"))
     supabase_secret_key: str = field(default_factory=lambda: os.getenv("SUPABASE_SECRET_KEY", ""))
     session_secret: str = field(default_factory=lambda: os.getenv("SESSION_SECRET", ""))
+    # secret mixed into every admin password before hashing; kept out of the database (min 32 chars)
+    admin_pepper: str = field(default_factory=lambda: os.getenv("ADMIN_PEPPER", ""))
     session_hours: int = field(default_factory=lambda: int(os.getenv("SESSION_HOURS", "8")))
-    cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE"))
+    # https-only cookies: on by default when hosted on Vercel (always https), off for http://localhost
+    cookie_secure: bool = field(default_factory=lambda: _bool("COOKIE_SECURE", default=bool(os.getenv("VERCEL"))))
     allowed_origins: list[str] = field(default_factory=lambda: [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()])
     media_bucket: str = field(default_factory=lambda: os.getenv("MEDIA_BUCKET", "media"))
     frontend_dist: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIST", str(BACKEND_DIR.parent / "frontend" / "dist"))))
     debug: bool = field(default_factory=lambda: _bool("DEBUG"))
+
+    @property
+    def on_vercel(self) -> bool:
+        return bool(os.getenv("VERCEL"))
 
     def problems(self) -> list[str]:
         out = []
@@ -37,6 +44,8 @@ class Settings:
             out.append("SUPABASE_SECRET_KEY must be the secret key, not the publishable key")
         if len(self.session_secret) < 32:
             out.append("SESSION_SECRET must be at least 32 characters")
+        if self.admin_pepper and len(self.admin_pepper) < 32:
+            out.append("ADMIN_PEPPER must be at least 32 characters (or leave it out)")
         return out
 
 

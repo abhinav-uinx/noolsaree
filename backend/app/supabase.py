@@ -108,6 +108,16 @@ class Supabase:
         self._raise(r)
         return self.public_url(path)
 
+    async def signed_upload_url(self, path: str) -> str:
+        """A one-time URL the browser can PUT a file to directly (skips the API's request-size limit)."""
+        r = await self.client.post(f"{settings.supabase_url}/storage/v1/object/upload/sign/{settings.media_bucket}/{quote(path)}",
+                                   json={}, headers=_headers({"Content-Type": "application/json"}))
+        self._raise(r)
+        rel = r.json().get("url", "")
+        if not rel.startswith("/object/upload/sign/"):
+            raise SupabaseError(502, "Storage did not return an upload link.")
+        return f"{settings.supabase_url}/storage/v1{rel}"
+
     async def list_files(self, prefix: str, limit: int = 200) -> list[dict]:
         r = await self.client.post(f"{settings.supabase_url}/storage/v1/object/list/{settings.media_bucket}",
                                    json={"prefix": prefix, "limit": limit, "sortBy": {"column": "created_at", "order": "desc"}},

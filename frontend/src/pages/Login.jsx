@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Page from '../components/Layout';
 import PasswordInput from '../components/PasswordInput';
 import { toast } from '../components/Toast';
@@ -45,14 +45,19 @@ export default function Login() {
       // 1) customer account (Supabase Auth)
       const r = NS.sb ? await NS.signIn(email, f.password) : { error: { message: 'offline' } };
       if (!r.error) { toast('Signed in'); nav(next); return; }
-      // 2) admin account (Python backend, bcrypt) → admin panel
+      // 2) admin account (Python backend, bcrypt) → admin panel.
+      //    Only when the email isn't a customer awaiting confirmation.
+      if (r.error.message === 'Email not confirmed') { setErr('Please confirm your email first — check your inbox, or get a fresh link below.'); setResend(true); return; }
       try {
         await adminLogin(email, f.password);
         toast('Welcome back — opening the admin panel'); nav('/admin'); return;
       } catch (ae) {
-        if (ae.status === 429) { setErr(ae.message); return; }
-        if (ae.status !== 401 && r.error.message !== 'Email not confirmed') {
-          setErr('We couldn’t complete the sign-in check. Please try again in a moment.'); return;
+        if (ae.status === 429 || ae.status === 503) { setErr(ae.message); return; }
+        if (ae.status === 0 && r.error.message === 'offline') { setErr('Can’t reach the shop. Check your internet connection.'); return; }
+        if (ae.status === 0 || ae.status === 404 || ae.status >= 500) {
+          // the admin service isn't answering — don't pretend the password is wrong
+          setErr('That email and password don’t match a customer account, and admin sign-in isn’t reachable right now. Please try again shortly.');
+          return;
         }
       }
       if (r.error.message === 'Email not confirmed') { setErr('Please confirm your email first — check your inbox, or get a fresh link below.'); setResend(true); }
@@ -75,7 +80,6 @@ export default function Login() {
     if (r.error) setErr(r.error.message); else { setErr(''); setOk('Password reset link sent — check your email.'); }
   }
 
-  if (NS.user && !busy) return <Navigate to={next !== '/' ? next : '/account'} replace />;
   return (
     <Page title="Login">
       <section className="auth">
@@ -83,7 +87,7 @@ export default function Login() {
         <div className="form" aria-live="polite">
           <div className="eyebrow">Your account</div>
           <h1 style={{ marginTop: 14, fontSize: 44 }}>Welcome to Noolsaree.</h1>
-          {NS.user ? <Account /> : (
+          {NS.user ? <SignedIn NS={NS} /> : (
             <>
               <p className="muted" style={{ margin: '10px 0 0' }}>Sign in to keep your bag and liked silks on every device.</p>
               <div className="tabs" role="tablist">
@@ -110,6 +114,7 @@ export default function Login() {
                 </form>
               )}
               <p className="note"><Link to="/">Continue browsing as a guest</Link></p>
+              <p className="note small muted">Shop admin? <Link to="/admin/login">Admin sign in</Link></p>
             </>
           )}
         </div>
@@ -140,6 +145,22 @@ function Account() {
         <button className="btn" type="button" onClick={save}>Save details</button>
         <button className="btn ghost" type="button" onClick={async () => { await NS.signOut(); toast('Signed out'); }}>Sign out</button>
       </div>
+    </div>
+  );
+}
+
+/** Shown on /login when a customer is already signed in: go on, or switch account (e.g. to sign in as admin). */
+function SignedIn({ NS }) {
+  const nav = useNavigate();
+  const name = NS.profile?.name || NS.user.user_metadata?.full_name || NS.user.email;
+  return (
+    <div className="signedin">
+      <p>You’re signed in as <b>{name}</b>{name !== NS.user.email ? <> ({NS.user.email})</> : null}.</p>
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
+        <Link className="btn" to="/account">Go to my account</Link>
+        <button className="btn ghost" type="button" onClick={async () => { await NS.signOut(); toast('Signed out — sign in with another account'); }}>Sign out &amp; switch account</button>
+      </div>
+      <p className="note small muted" style={{ marginTop: 18 }}>Shop admin? <button type="button" className="linkbtn" onClick={() => nav('/admin/login')}>Admin sign in</button> — the admin panel uses its own sign-in.</p>
     </div>
   );
 }

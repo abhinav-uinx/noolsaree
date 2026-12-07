@@ -11,6 +11,11 @@ def has(key: str) -> bool:
     return any(line.startswith(key + "=") and line.split("=", 1)[1].strip() for line in current.splitlines())
 
 text = current or example
+if not has("ADMIN_PEPPER"):
+    pep = f"ADMIN_PEPPER={secrets.token_urlsafe(48)}"
+    lines = text.splitlines()
+    text = "\n".join(pep if l.startswith("ADMIN_PEPPER=") else l for l in lines) + "\n" if any(l.startswith("ADMIN_PEPPER=") for l in lines) else text.rstrip("\n") + "\n" + pep + "\n"
+    print("Generated a new ADMIN_PEPPER (copy it to Vercel too).")
 if not has("SESSION_SECRET"):
     text = "\n".join(f"SESSION_SECRET={secrets.token_urlsafe(48)}" if l.startswith("SESSION_SECRET=") else l for l in text.splitlines()) + "\n"
     print("Generated a new SESSION_SECRET.")

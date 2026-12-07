@@ -11,6 +11,7 @@ from datetime import date
 from typing import Literal
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
+from pydantic import BaseModel, Field
 from PIL import Image, ImageOps, UnidentifiedImageError
 
 from ..security import AdminDep
@@ -57,6 +58,21 @@ def _process_image(data: bytes) -> tuple[bytes, int, int]:
         return out.getvalue(), img.width, img.height
     except (UnidentifiedImageError, OSError, Image.DecompressionBombError):
         raise HTTPException(415, "That file is not a valid image.")
+
+
+class VideoUploadIn(BaseModel):
+    folder: Folder = "reels"
+    type: Literal["video/mp4", "video/webm"]
+    size: int = Field(gt=0, le=MAX_VIDEO)
+
+
+@router.post("/video-url", status_code=201)
+async def video_upload_url(body: VideoUploadIn, admin=AdminDep):
+    """Videos are too big for serverless request limits, so the browser uploads them straight to
+    Storage with a one-time signed link. The file name is random and the type is fixed by us."""
+    ext = "mp4" if body.type == "video/mp4" else "webm"
+    path = f"{body.folder}/{date.today().strftime('%Y/%m')}/{uuid.uuid4().hex}.{ext}"
+    return {"upload_url": await sb.signed_upload_url(path), "url": sb.public_url(path), "path": path, "content_type": body.type}
 
 
 @router.post("", status_code=201)

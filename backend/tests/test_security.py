@@ -8,7 +8,8 @@ from fastapi.testclient import TestClient
 from PIL import Image
 
 from app.main import app
-from app.security import hash_password, login_limiter, password_problem, verify_password
+from app.passwords import hash_password, password_problem, verify_password
+from app.security import ip_limiter, login_limiter
 
 BASE = "https://test.supabase.co"
 ADMIN = {"uuid": "6f1c0e3e-1111-4c0b-9a52-000000000001", "name": "Manju", "email": "manju@example.com"}
@@ -16,19 +17,48 @@ PW = "Silk-Thread-2026"
 
 
 @pytest.fixture()
-def db():
+def db(monkeypatch):
     login_limiter._hits.clear()
+    ip_limiter._hits.clear()
+    async def never_breached(pw):
+        return False
+    monkeypatch.setattr("app.admin.admins.is_breached", never_breached)
     with respx.mock(base_url=BASE, assert_all_called=False) as m:
-        hashed = hash_password(PW)
+        h, pepper_id = hash_password(PW)
+        state = {"row": dict(ADMIN, password=h, pepper_id=pepper_id, session_version=1), "events": []}
 
         def admin_rows(request):
             q = dict(request.url.params)
             if q.get("email") == f"eq.{ADMIN['email']}" or q.get("uuid") == f"eq.{ADMIN['uuid']}" or not (q.get("email") or q.get("uuid")):
-                row = dict(ADMIN, password=hashed)
+                row = state["row"]
                 cols = q.get("select", "*").split(",")
                 return httpx.Response(200, json=[{k: v for k, v in row.items() if q.get("select") in (None, "*") or k in cols}])
             return httpx.Response(200, json=[])
+
+        def admin_update(request):
+            state["row"].update(json.loads(request.content))
+            return httpx.Response(200, json=[state["row"]])
+
+        def events_get(request):   # emulate: email/ip_hash eq, ok is false, at gte
+            q = dict(request.url.params)
+            rows = [e for e in state["events"] if not e["ok"]
+                    and (("email" not in q) or q["email"] == f"eq.{e['email']}")
+                    and (("ip_hash" not in q) or q["ip_hash"] == f"eq.{e['ip_hash']}")]
+            return httpx.Response(200, json=[{"at": e["at"]} for e in rows][: int(q.get("limit", 1000))])
+
+        def events_post(request):
+            from datetime import datetime, timezone
+            e = json.loads(request.content)
+            e["at"] = datetime.now(timezone.utc).isoformat()
+            state["events"].append(e)
+            return httpx.Response(201, json=[e])
+
         m.get("/rest/v1/admin").mock(side_effect=admin_rows)
+        m.patch("/rest/v1/admin").mock(side_effect=admin_update)
+        m.get("/rest/v1/admin_login_events").mock(side_effect=events_get)
+        m.post("/rest/v1/admin_login_events").mock(side_effect=events_post)
+        m.delete("/rest/v1/admin_login_events").mock(return_value=httpx.Response(200, json=[]))
+        m.state = state
         yield m
 
 
@@ -36,14 +66,30 @@ def login(c, pw=PW, email=ADMIN["email"]):
     return c.post("/api/auth/admin/login", json={"email": email, "password": pw})
 
 
-def test_bcrypt_hash_is_salted():
-    a, b = hash_password(PW), hash_password(PW)
-    assert a != b and a.startswith("$2b$12$") and verify_password(PW, a) and not verify_password("wrong", a)
-    assert not verify_password(PW, None)
+def test_argon2id_hash_is_salted_and_peppered(monkeypatch):
+    monkeypatch.setattr("app.passwords.settings", type("S", (), {"admin_pepper": "p" * 40})())
+    a, pa = hash_password(PW)
+    b, _ = hash_password(PW)
+    assert a != b and a.startswith("$argon2id$v=19$m=65536,t=3,p=4$") and pa == "p1"
+    assert verify_password(PW, a, pa) == (True, False)
+    assert verify_password("wrong", a, pa) == (False, False)
+    assert verify_password(PW, None) == (False, False)
+    # the same hash is useless without the pepper (a stolen database alone can't be guessed against)
+    monkeypatch.setattr("app.passwords.settings", type("S", (), {"admin_pepper": "q" * 40})())
+    assert verify_password(PW, a, pa) == (False, False)
+
+
+def test_old_bcrypt_hash_still_works_and_asks_for_upgrade():
+    import bcrypt
+    old = bcrypt.hashpw(PW.encode(), bcrypt.gensalt(4)).decode()
+    assert verify_password(PW, old) == (True, True)
+    assert verify_password("wrong", old) == (False, False)
 
 
 def test_password_rules():
-    assert password_problem("short") and password_problem("alllowercaseletters") and not password_problem(PW)
+    assert password_problem("short") and password_problem("aaaaaaaaaaaaaaaa")
+    assert password_problem("manju-loves-silk", "manju@example.com")       # contains the email name
+    assert not password_problem(PW) and not password_problem("four calm silk threads")   # passphrases are fine
 
 
 def test_login_success_sets_httponly_cookie_and_hides_hash(db):
@@ -106,7 +152,7 @@ def test_new_admin_password_is_hashed(db):
     assert c.post("/api/admin/admins", json={"name": "B", "email": "b@example.com", "password": "weak"}, headers=h).status_code == 422
     r = c.post("/api/admin/admins", json={"name": "B", "email": "B@Example.com", "password": "An0ther-Strong!"}, headers=h)
     assert r.status_code == 201 and "password" not in r.json()
-    assert seen["email"] == "b@example.com" and seen["password"].startswith("$2b$") and "An0ther" not in seen["password"]
+    assert seen["email"] == "b@example.com" and seen["password"].startswith("$argon2id$") and "An0ther" not in seen["password"]
 
 
 def test_upload_reencodes_image_and_rejects_fakes(db):
@@ -164,3 +210,48 @@ def test_customer_history_needs_admin_and_valid_id(db):
     c = TestClient(app)
     login(c)
     assert c.get("/api/admin/customers/not-a-uuid").status_code == 404
+
+
+def test_other_emails_failing_do_not_lock_the_admin_out(db):
+    c = TestClient(app)
+    for i in range(8):   # e.g. customers mistyping on the shop login page, all from the same address
+        assert login(c, pw="wrong-password", email=f"customer{i}@example.com").status_code == 401
+    assert login(c).status_code == 200
+
+
+def test_login_refuses_when_server_is_not_configured(db, monkeypatch):
+    import app.admin.auth as auth_mod
+    class Bad:
+        def problems(self):
+            return ["SESSION_SECRET must be at least 32 characters"]
+    monkeypatch.setattr(auth_mod, "settings", Bad())
+    r = login(TestClient(app))
+    assert r.status_code == 503 and "SESSION_SECRET" in r.json()["detail"] and "x" * 10 not in r.text
+
+
+def test_bcrypt_is_upgraded_to_argon2id_on_sign_in(db):
+    import bcrypt
+    db.state["row"].update(password=bcrypt.hashpw(PW.encode(), bcrypt.gensalt(4)).decode(), pepper_id=None)
+    assert login(TestClient(app)).status_code == 200
+    assert db.state["row"]["password"].startswith("$argon2id$") and db.state["row"]["last_login_at"]
+
+
+def test_lockout_is_shared_through_the_database(db):
+    for _ in range(5):
+        assert login(TestClient(app), pw="bad").status_code == 401
+    login_limiter._hits.clear(); ip_limiter._hits.clear()       # a different server copy has empty memory…
+    r = login(TestClient(app))                                  # …but the database remembers
+    assert r.status_code == 429 and len([e for e in db.state["events"] if not e["ok"]]) == 5
+    assert all(len(e["ip_hash"]) == 32 and "." not in e["ip_hash"] for e in db.state["events"])   # no raw IPs
+
+
+def test_password_change_signs_out_other_sessions(db):
+    a, b = TestClient(app), TestClient(app)
+    csrf = login(a).json()["csrf"]
+    login(b)
+    new = "a-brand-new-silk-passphrase"
+    r = a.patch(f"/api/admin/admins/{ADMIN['uuid']}", json={"password": new, "current_password": PW}, headers={"X-CSRF-Token": a.cookies.get("ns_csrf") or csrf})
+    assert r.status_code == 200, r.text
+    assert b.get("/api/auth/admin/me").status_code == 401        # the other device is signed out
+    assert a.get("/api/auth/admin/me").status_code == 200        # this browser got a fresh session
+    assert db.state["row"]["session_version"] == 2 and "argon2" not in r.text and '"password"' not in r.text

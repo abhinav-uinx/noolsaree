@@ -52,7 +52,7 @@ export default function Invoice() {
       <article className="inv-page">
         <header className="inv-head">
           <div className="inv-brand">
-            <div className="inv-logo"><Logo width={104} id="invLogo" /><b>SAREE</b></div>
+            <div className="inv-logo"><Logo width={104} id="invLogo" /><b>SAREE’S</b></div>
             <div className="inv-shop">
               <strong>{shopName}</strong>
               {shop.address && <span>{shop.address}</span>}

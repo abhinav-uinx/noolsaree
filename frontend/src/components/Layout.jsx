@@ -12,7 +12,7 @@ export function Header() {
   return (
     <header className="top">
       <div className="wrap">
-        <Link className="logo" to="/" aria-label="Noolsaree home"><Logo width={112} id="nlTop" /><span className="saree">SAREE</span></Link>
+        <Link className="logo" to="/" aria-label="Noolsaree’s home"><Logo width={112} id="nlTop" /><span className="saree">SAREE’S</span></Link>
         <nav aria-label="Main">
           <NavLink to="/" end>Home</NavLink><NavLink to="/collections">Collections</NavLink><a href="/#rack">The Rack</a><a href="/#bridal">Bridal</a>
           <NavLink to="/liked">Liked</NavLink><NavLink to="/cart">Bag</NavLink><NavLink to="/orders">Orders</NavLink>

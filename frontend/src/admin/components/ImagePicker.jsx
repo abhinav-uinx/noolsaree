@@ -1,5 +1,5 @@
 import React, { useRef, useState } from 'react';
-import { api } from '../api';
+import { uploadMedia } from '../uploadFile';
 import { toast } from '../../components/Toast';
 
 /** Shows the current image/video, lets the admin upload a new one (sent to Supabase Storage) or paste a path. */
@@ -8,10 +8,8 @@ export default function ImagePicker({ label, value, onChange, folder = 'sarees',
   const [busy, setBusy] = useState(false);
   async function upload(file) {
     if (!file) return;
-    const form = new FormData();
-    form.append('file', file); form.append('folder', folder);
     setBusy(true);
-    try { const r = await api('/api/admin/uploads', { method: 'POST', form }); onChange(r.url); toast('Uploaded'); }
+    try { const r = await uploadMedia(file, folder); onChange(r.url); toast('Uploaded'); }
     catch (e) { toast(e.message); }
     finally { setBusy(false); if (input.current) input.current.value = ''; }
   }

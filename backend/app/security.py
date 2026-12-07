@@ -9,7 +9,6 @@ import uuid
 from collections import defaultdict, deque
 from datetime import datetime, timedelta, timezone
 
-import bcrypt
 import jwt
 from fastapi import Depends, HTTPException, Request, Response, status
 
@@ -19,41 +18,11 @@ from .supabase import sb
 SESSION_COOKIE = "ns_admin"
 CSRF_COOKIE = "ns_csrf"
 CSRF_HEADER = "x-csrf-token"
-BCRYPT_ROUNDS = 12
-# Hash of a random string: verified against when the email does not exist, so a
-# wrong email takes as long as a wrong password (no account enumeration by timing).
-_DUMMY_HASH = bcrypt.hashpw(secrets.token_bytes(16), bcrypt.gensalt(BCRYPT_ROUNDS))
 
 
 # ---------------- passwords ----------------
-def hash_password(password: str) -> str:
-    """bcrypt with a fresh random salt (the salt is stored inside the hash)."""
-    if len(password.encode()) > 72:
-        raise ValueError("Password is too long (max 72 bytes).")
-    return bcrypt.hashpw(password.encode(), bcrypt.gensalt(BCRYPT_ROUNDS)).decode()
-
-
-def verify_password(password: str, hashed: str | None) -> bool:
-    pw = password.encode()[:72]
-    if not hashed:
-        bcrypt.checkpw(pw, _DUMMY_HASH)  # same work as a real check
-        return False
-    try:
-        return bcrypt.checkpw(pw, hashed.encode())
-    except ValueError:
-        return False
-
-
-def password_problem(password: str) -> str | None:
-    if len(password) < 10:
-        return "Use at least 10 characters."
-    if len(password.encode()) > 72:
-        return "Use at most 72 characters."
-    kinds = sum([any(c.islower() for c in password), any(c.isupper() for c in password),
-                 any(c.isdigit() for c in password), any(not c.isalnum() for c in password)])
-    if kinds < 3:
-        return "Mix at least three of: lowercase, uppercase, numbers, symbols."
-    return None
+# Argon2id + pepper — see app/passwords.py
+from .passwords import hash_password, is_breached, password_problem, verify_password  # noqa: E402,F401
 
 
 # ---------------- sessions ----------------
@@ -61,10 +30,18 @@ def _now() -> datetime:
     return datetime.now(timezone.utc)
 
 
+def _require_secret() -> None:
+    # Never sign or accept sessions with a missing/weak key: that would let anyone forge an admin session.
+    if len(settings.session_secret) < 32:
+        raise HTTPException(503, "Admin sign-in is not set up on this server yet (SESSION_SECRET is missing).")
+
+
 def start_session(response: Response, admin: dict) -> dict:
+    _require_secret()
     csrf = secrets.token_urlsafe(32)
     exp = _now() + timedelta(hours=settings.session_hours)
     token = jwt.encode({"sub": admin["uuid"], "email": admin["email"], "csrf": csrf, "jti": uuid.uuid4().hex,
+                        "sv": int(admin.get("session_version") or 1),   # changes when the password changes
                         "iat": _now(), "exp": exp, "typ": "admin"}, settings.session_secret, algorithm="HS256")
     common = dict(max_age=settings.session_hours * 3600, secure=settings.cookie_secure, samesite="strict", path="/")
     response.set_cookie(SESSION_COOKIE, token, httponly=True, **common)
@@ -82,6 +59,7 @@ async def current_admin(request: Request) -> dict:
     if not token:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Please sign in as an admin.")
     try:
+        _require_secret()
         claims = jwt.decode(token, settings.session_secret, algorithms=["HS256"], options={"require": ["exp", "sub", "csrf"]})
     except jwt.PyJWTError:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "Your admin session has expired. Please sign in again.")
@@ -93,9 +71,12 @@ async def current_admin(request: Request) -> dict:
         if not sent or not hmac.compare_digest(sent, claims["csrf"]):
             raise HTTPException(status.HTTP_403_FORBIDDEN, "Security check failed. Refresh the page and try again.")
     # the account must still exist (removing an admin signs them out everywhere)
-    rows = await sb.select("admin", {"uuid": f"eq.{claims['sub']}", "select": "uuid,name,email"})
+    rows = await sb.select("admin", {"uuid": f"eq.{claims['sub']}", "select": "uuid,name,email,session_version"})
     if not rows:
         raise HTTPException(status.HTTP_401_UNAUTHORIZED, "This admin account no longer exists.")
+    # a password change (or "sign out everywhere") bumps session_version → older sessions stop working
+    if int(rows[0].get("session_version") or 1) != int(claims.get("sv") or 1):
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED, "You were signed out because the password was changed. Please sign in again.")
     return rows[0]
 
 
@@ -135,8 +116,15 @@ class RateLimiter:
                 self._hits.pop(k, None)
 
 
-login_limiter = RateLimiter()
+login_limiter = RateLimiter()                      # per admin email: 5 wrong passwords / 15 min
+ip_limiter = RateLimiter(limit=40, window=15 * 60)  # per address: generous, so shared networks (and the shop's own PC) don't lock the admin out
 
 
 def client_ip(request: Request) -> str:
+    # Behind Vercel's edge the socket address is the proxy; Vercel sets x-real-ip to the visitor's address
+    # (and overwrites any value a visitor sends), so it is safe to trust there — and only there.
+    if settings.on_vercel:
+        ip = request.headers.get("x-real-ip") or (request.headers.get("x-forwarded-for") or "").split(",")[0].strip()
+        if ip:
+            return ip
     return request.client.host if request.client else "unknown"

@@ -4,7 +4,12 @@ from __future__ import annotations
 from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
-from ..security import AdminDep, client_ip, end_session, login_limiter, start_session, verify_password
+from datetime import datetime, timezone
+
+from .. import login_guard
+from ..passwords import PepperMissing, hash_password, verify_password
+from ..security import AdminDep, client_ip, end_session, ip_limiter, login_limiter, start_session
+from ..config import settings
 from ..supabase import sb
 
 router = APIRouter(prefix="/api/auth/admin", tags=["admin auth"])
@@ -17,19 +22,49 @@ class LoginIn(BaseModel):
 
 @router.post("/login")
 async def login(body: LoginIn, request: Request, response: Response):
+    missing = settings.problems()
+    if missing:   # names only, never values
+        raise HTTPException(503, "Admin sign-in is not set up on this server yet: " + "; ".join(missing) + ".")
     email = body.email.strip().lower()
-    keys = (f"ip:{client_ip(request)}", f"email:{email}")
-    wait = login_limiter.retry_after(*keys)
+    ip = client_ip(request)
+    ip_key, email_key = f"ip:{ip}", f"email:{email}"
+    wait = await login_guard.retry_after(email, ip)          # shared across all server copies
+    if wait is None:                                          # database unreachable → this server's memory
+        wait = max(login_limiter.retry_after(email_key), ip_limiter.retry_after(ip_key))
     if wait:
-        raise HTTPException(429, f"Too many attempts. Try again in {max(1, wait // 60)} minute(s).", headers={"Retry-After": str(wait)})
-    rows = await sb.select("admin", {"email": f"eq.{email}", "select": "uuid,name,email,password"})
+        raise HTTPException(429, f"Too many attempts. Try again in {max(1, -(-wait // 60))} minute(s).", headers={"Retry-After": str(wait)})
+    rows = await sb.select("admin", {"email": f"eq.{email}", "select": "uuid,name,email,password,pepper_id,session_version"})
     admin = rows[0] if rows else None
-    if not verify_password(body.password, admin["password"] if admin else None):
-        login_limiter.fail(*keys)
+    try:
+        ok, upgrade = verify_password(body.password, admin["password"] if admin else None, admin.get("pepper_id") if admin else None)
+    except PepperMissing:
+        raise HTTPException(503, "Admin sign-in is not set up on this server yet: ADMIN_PEPPER is missing.")
+    if not ok:
+        login_limiter.fail(email_key)
+        ip_limiter.fail(ip_key)
+        await login_guard.record(email, ip, False)
         raise HTTPException(401, "That email and password don't match an admin account.")
-    login_limiter.reset(*keys)
+    login_limiter.reset(email_key)
+    await login_guard.record(email, ip, True)
+    changes = {"last_login_at": datetime.now(timezone.utc).isoformat()}
+    if upgrade:   # transparently move old bcrypt / weaker hashes to Argon2id + pepper
+        new_hash, pepper_id = hash_password(body.password)
+        changes.update(password=new_hash, pepper_id=pepper_id)
+    try:
+        await sb.update("admin", {"uuid": f"eq.{admin['uuid']}"}, changes)
+    except Exception:  # noqa: BLE001 — never block a correct sign-in over bookkeeping
+        pass
     session = start_session(response, admin)
     return {"admin": {"uuid": admin["uuid"], "name": admin["name"], "email": admin["email"]}, **session}
+
+
+@router.post("/logout-everywhere")
+async def logout_everywhere(response: Response, admin=AdminDep):
+    """Ends every session of this admin on every device (bumps session_version)."""
+    sv = int(admin.get("session_version") or 1) + 1
+    await sb.update("admin", {"uuid": f"eq.{admin['uuid']}"}, {"session_version": sv})
+    end_session(response)
+    return {"ok": True}
 
 
 @router.post("/logout")

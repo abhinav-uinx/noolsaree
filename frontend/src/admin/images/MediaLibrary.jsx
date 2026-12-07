@@ -1,5 +1,6 @@
 import React, { useRef, useState } from 'react';
 import { api } from '../api';
+import { uploadMedia } from '../uploadFile';
 import useLoad from '../components/useLoad';
 import { PageHead, State } from '../components/ui';
 import { toast } from '../../components/Toast';
@@ -16,8 +17,7 @@ export default function MediaLibrary() {
     const list = [...files];
     setBusy(list.length);
     for (const f of list) {
-      const form = new FormData(); form.append('file', f); form.append('folder', folder);
-      try { await api('/api/admin/uploads', { method: 'POST', form }); } catch (e) { toast(`${f.name}: ${e.message}`); }
+      try { await uploadMedia(f, folder); } catch (e) { toast(`${f.name}: ${e.message}`); }
       setBusy((n) => n - 1);
     }
     toast('Upload finished'); reload();

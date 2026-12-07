@@ -18,7 +18,7 @@ export default function AdminLayout() {
   return (
     <div className="adm">
       <aside className="adm-side">
-        <div className="adm-brand"><Logo width={96} id="nlAdm" /><span>SAREE · ADMIN</span></div>
+        <div className="adm-brand"><Logo width={96} id="nlAdm" /><span>SAREE’S · ADMIN</span></div>
         <nav aria-label="Admin">
           {NAV.map(([group, links]) => (
             <div key={group} className="adm-group"><div className="adm-gl">{group}</div>
