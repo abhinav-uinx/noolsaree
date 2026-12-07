@@ -53,6 +53,52 @@ def db(monkeypatch):
             state["events"].append(e)
             return httpx.Response(201, json=[e])
 
+        state["sessions"] = {}
+        state["audit"] = []
+        state["rate"] = {}
+
+        def sess_post(request):
+            row = json.loads(request.content)
+            from datetime import datetime, timezone
+            now = datetime.now(timezone.utc).isoformat()
+            row.update(created_at=now, last_seen_at=now, revoked_at=None)
+            state["sessions"][row["id"]] = row
+            return httpx.Response(201, json=[row])
+
+        def sess_get(request):
+            q = dict(request.url.params)
+            rows = list(state["sessions"].values())
+            if "id" in q:
+                rows = [r for r in rows if q["id"] == f"eq.{r['id']}"]
+            if "admin_uuid" in q:
+                rows = [r for r in rows if q["admin_uuid"] == f"eq.{r['admin_uuid']}"]
+            if q.get("revoked_at") == "is.null":
+                rows = [r for r in rows if not r["revoked_at"]]
+            return httpx.Response(200, json=rows)
+
+        def sess_patch(request):
+            q = dict(request.url.params)
+            vals = json.loads(request.content)
+            out = []
+            for r in state["sessions"].values():
+                if ("id" in q and q["id"] != f"eq.{r['id']}") or ("admin_uuid" in q and q["admin_uuid"] != f"eq.{r['admin_uuid']}"):
+                    continue
+                if q.get("revoked_at") == "is.null" and r["revoked_at"]:
+                    continue
+                r.update(vals); out.append(r)
+            return httpx.Response(200, json=out)
+
+        def rpc_rate(request):
+            a = json.loads(request.content)
+            n = state["rate"].get(a["p_key"], 0) + 1
+            state["rate"][a["p_key"]] = n
+            return httpx.Response(200, json=(30 if n > a["p_limit"] else 0))
+
+        m.post("/rest/v1/admin_sessions").mock(side_effect=sess_post)
+        m.get("/rest/v1/admin_sessions").mock(side_effect=sess_get)
+        m.patch("/rest/v1/admin_sessions").mock(side_effect=sess_patch)
+        m.post("/rest/v1/rpc/hit_rate_limit").mock(side_effect=rpc_rate)
+        m.post("/rest/v1/admin_audit_log").mock(side_effect=lambda r: (state["audit"].append(json.loads(r.content)), httpx.Response(201, json=[]))[1])
         m.get("/rest/v1/admin").mock(side_effect=admin_rows)
         m.patch("/rest/v1/admin").mock(side_effect=admin_update)
         m.get("/rest/v1/admin_login_events").mock(side_effect=events_get)
@@ -255,3 +301,98 @@ def test_password_change_signs_out_other_sessions(db):
     assert b.get("/api/auth/admin/me").status_code == 401        # the other device is signed out
     assert a.get("/api/auth/admin/me").status_code == 200        # this browser got a fresh session
     assert db.state["row"]["session_version"] == 2 and "argon2" not in r.text and '"password"' not in r.text
+
+
+# ---------------- attack simulations ----------------
+def _signed_in(db, ua="Mozilla/5.0 (Windows NT 10.0) Chrome/131.0"):
+    c = TestClient(app, headers={"User-Agent": ua})
+    csrf = login(c).json()["csrf"]
+    return c, csrf
+
+
+def test_stolen_cookie_fails_in_another_browser_and_is_revoked(db):
+    victim, _ = _signed_in(db)
+    thief = TestClient(app, headers={"User-Agent": "curl/8.4"})
+    thief.cookies.set("ns_admin", victim.cookies.get("ns_admin"))
+    assert thief.get("/api/auth/admin/me").status_code == 401
+    assert all(s["revoked_at"] for s in db.state["sessions"].values())      # the session is ended for everyone
+    assert victim.get("/api/auth/admin/me").status_code == 401
+
+
+def test_sign_out_kills_a_copied_cookie_on_the_server(db):
+    c, csrf = _signed_in(db)
+    copied = c.cookies.get("ns_admin")
+    assert c.post("/api/auth/admin/logout", headers={"X-CSRF-Token": csrf}).status_code == 200
+    replay = TestClient(app, headers={"User-Agent": "Mozilla/5.0 (Windows NT 10.0) Chrome/131.0"})
+    replay.cookies.set("ns_admin", copied)
+    assert replay.get("/api/auth/admin/me").status_code == 401
+
+
+def test_idle_session_expires(db):
+    c, _ = _signed_in(db)
+    for s in db.state["sessions"].values():
+        s["last_seen_at"] = "2020-01-01T00:00:00+00:00"
+    r = c.get("/api/auth/admin/me")
+    assert r.status_code == 401 and "without activity" in r.json()["detail"]
+
+
+def test_cross_site_requests_are_blocked_even_with_a_valid_cookie(db):
+    c, csrf = _signed_in(db)
+    h = {"X-CSRF-Token": csrf}
+    assert c.post("/api/auth/admin/logout-everywhere", headers={**h, "Origin": "https://evil.example"}).status_code == 403
+    assert c.post("/api/auth/admin/logout-everywhere", headers={**h, "Sec-Fetch-Site": "cross-site"}).status_code == 403
+    assert c.post("/api/auth/admin/logout-everywhere").status_code == 403          # no CSRF token
+    assert c.get("/api/auth/admin/me").status_code == 200                          # none of those went through
+
+
+def test_strict_body_rules(db):
+    c, csrf = _signed_in(db)
+    h = {"X-CSRF-Token": csrf}
+    assert c.post("/api/admin/admins", content="name=x", headers={**h, "Content-Type": "application/x-www-form-urlencoded"}).status_code == 415
+    big = json.dumps({"name": "x" * (300 * 1024)})
+    assert c.post("/api/admin/admins", content=big, headers={**h, "Content-Type": "application/json"}).status_code == 413
+
+
+def test_rate_limit_applies_to_every_api_request(db, monkeypatch):
+    monkeypatch.setitem(__import__("app.ratelimit", fromlist=["RULES"]).RULES, "api", (3, 300))
+    c = TestClient(app)
+    codes = [c.get("/api/auth/admin/me").status_code for _ in range(5)]
+    assert codes[:3] == [401, 401, 401] and codes[3] == 429
+
+
+def test_path_traversal_is_impossible(db):
+    from app.admin.common import check_media
+    c, csrf = _signed_in(db)
+    for bad in ["../../.env", "sarees/2026/12/../../x.webp", "/etc/passwd", "sarees/2026/12/%2e%2e.webp", "secret/2026/12/" + "a" * 32 + ".webp"]:
+        assert c.delete("/api/admin/uploads", params={"path": bad}, headers={"X-CSRF-Token": csrf}).status_code == 422
+    for bad in ["assets/../backend/.env", "assets/images/../../x", "https://evil.supabase.co/storage/v1/object/public/media/x.webp", "javascript:alert(1)"]:
+        with pytest.raises(Exception):
+            check_media(bad, "image")
+    assert check_media("assets/images/pick-a-silk/palace-check.jpg", "image")
+    # the site never serves files outside its build folder
+    for p in ["/..%2f..%2fbackend%2f.env", "/%2e%2e/%2e%2e/backend/.env", "/.env", "/static/../../backend/.env"]:
+        r = TestClient(app).get(p)
+        assert "SUPABASE" not in r.text and "SESSION_SECRET" not in r.text
+
+
+def test_unknown_host_header_is_refused(db):
+    assert TestClient(app).get("/api/health", headers={"Host": "attacker.example"}).status_code == 400
+
+
+def test_admin_changes_are_audited_and_sessions_listed(db):
+    c, csrf = _signed_in(db)
+    other, _ = _signed_in(db, ua="Mozilla/5.0 (iPhone) Safari/604.1")
+    c.patch(f"/api/admin/admins/{ADMIN['uuid']}", json={"name": "Manju"}, headers={"X-CSRF-Token": csrf})
+    assert db.state["audit"] and db.state["audit"][-1]["method"] == "PATCH" and "password" not in json.dumps(db.state["audit"])
+    sess = c.get("/api/auth/admin/sessions").json()
+    assert len(sess) == 2 and sum(s["current"] for s in sess) == 1 and {s["device"] for s in sess} == {"Chrome on Windows", "Safari on iPhone"}
+    other_id = next(s["id"] for s in sess if not s["current"])
+    assert c.delete(f"/api/auth/admin/sessions/{other_id}", headers={"X-CSRF-Token": csrf}).status_code == 200
+    assert other.get("/api/auth/admin/me").status_code == 401
+
+
+def test_security_headers_present(db):
+    r = TestClient(app).get("/api/health")
+    for k in ["content-security-policy", "x-frame-options", "x-content-type-options", "referrer-policy", "cross-origin-opener-policy", "permissions-policy"]:
+        assert k in r.headers
+    assert r.headers["cache-control"] == "no-store"

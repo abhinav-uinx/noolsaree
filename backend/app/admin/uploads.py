@@ -6,6 +6,7 @@ stripped of metadata (EXIF/GPS) and re-saved as WebP with a random file name.
 from __future__ import annotations
 
 import io
+import re
 import uuid
 from datetime import date
 from typing import Literal
@@ -113,9 +114,14 @@ async def list_uploads(folder: Folder = "sarees", admin=AdminDep):
     return out[:300]
 
 
+# Only files this server created can be deleted: folder/YYYY/MM/<32 hex>.<ext> — nothing else matches,
+# so "..", absolute paths, encoded characters or other folders are impossible.
+UPLOAD_PATH = re.compile(r"^(sarees|rack|models|ornaments|collections|bridal|reels|site)/20\d\d/(0[1-9]|1[0-2])/[a-f0-9]{32}\.(webp|mp4|webm)$")
+
+
 @router.delete("")
 async def delete_upload(path: str, admin=AdminDep):
-    if ".." in path or path.startswith("/") or path.count("/") != 3:
+    if not UPLOAD_PATH.fullmatch(path):
         raise HTTPException(422, "Invalid path.")
     await sb.remove([path])
     return {"ok": True}

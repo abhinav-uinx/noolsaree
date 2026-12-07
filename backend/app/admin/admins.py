@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timezone
 
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Request, Response
 from pydantic import BaseModel, Field
 
 from ..passwords import PepperMissing, hash_password, is_breached, password_problem, verify_password
@@ -55,7 +55,7 @@ async def create_admin(body: AdminIn, admin=AdminDep):
 
 
 @router.patch("/{uid}")
-async def update_admin(uid: str, body: AdminPatch, response: Response, admin=AdminDep):
+async def update_admin(uid: str, body: AdminPatch, request: Request, response: Response, admin=AdminDep):
     data = {}
     if body.name:
         data["name"] = body.name.strip()
@@ -75,7 +75,7 @@ async def update_admin(uid: str, body: AdminPatch, response: Response, admin=Adm
         raise HTTPException(422, "Nothing to change.")
     row = one(await sb.update("admin", {"uuid": f"eq.{uid}"}, data), "Admin")
     if body.password and uid == admin["uuid"]:   # keep *this* browser signed in with a fresh session
-        start_session(response, row)
+        await start_session(request, response, row)
     return {k: row.get(k) for k in PUBLIC.split(",")}
 
 

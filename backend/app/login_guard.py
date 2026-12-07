@@ -17,8 +17,14 @@ from datetime import datetime, timedelta, timezone
 from .config import settings
 from .supabase import SupabaseError, sb
 
+
+def parse_ts(v):   # late import avoids a cycle with security.py
+    from .security import parse_ts as _p
+    return _p(v)
+
 WINDOW = timedelta(minutes=15)
 EMAIL_LIMIT, IP_LIMIT = 5, 40
+DAY, DAY_LIMIT, LONG_PAUSE = timedelta(hours=24), 15, timedelta(hours=1)   # repeated lockouts → 1-hour pause
 KEEP = timedelta(days=90)
 
 
@@ -48,8 +54,16 @@ async def retry_after(email: str, ip: str) -> int | None:
     waits = []
     for rows, limit in ((by_email, EMAIL_LIMIT), (by_ip, IP_LIMIT)):
         if len(rows) >= limit:
-            first = datetime.fromisoformat(rows[0]["at"].replace("Z", "+00:00"))
+            first = parse_ts(rows[0]["at"])
             waits.append(int((first + WINDOW - now).total_seconds()) + 1)
+    try:   # someone keeps coming back after each pause → make the pause much longer
+        day = await sb.select("admin_login_events", {"email": f"eq.{email}", "ok": "is.false", "at": f"gte.{_iso(now - DAY)}",
+                                                      "select": "at", "order": "at.desc", "limit": str(DAY_LIMIT)})
+        if len(day) >= DAY_LIMIT:
+            last = parse_ts(day[0]["at"])
+            waits.append(int((last + LONG_PAUSE - now).total_seconds()) + 1)
+    except Exception:  # noqa: BLE001
+        pass
     return max([w for w in waits if w > 0], default=0)
 
 

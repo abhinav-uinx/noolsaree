@@ -28,6 +28,9 @@ class Settings:
     allowed_origins: list[str] = field(default_factory=lambda: [o.strip() for o in os.getenv("ALLOWED_ORIGINS", "").split(",") if o.strip()])
     media_bucket: str = field(default_factory=lambda: os.getenv("MEDIA_BUCKET", "media"))
     frontend_dist: Path = field(default_factory=lambda: Path(os.getenv("FRONTEND_DIST", str(BACKEND_DIR.parent / "frontend" / "dist"))))
+    # hosts this server answers for (Host header). Add your own domain here when you have one.
+    allowed_hosts: list[str] = field(default_factory=lambda: [h.strip() for h in os.getenv(
+        "ALLOWED_HOSTS", "localhost,127.0.0.1,noolsaree.vercel.app,*.vercel.app").split(",") if h.strip()])
     debug: bool = field(default_factory=lambda: _bool("DEBUG"))
 
     @property
