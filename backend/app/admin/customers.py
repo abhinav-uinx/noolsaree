@@ -136,7 +136,7 @@ async def customer_history(uid: str, admin=AdminDep):
     orders = await sb.select("orders", {
         "customer_uuid": f"eq.{uid}", "order": "placed_at.desc",
         "select": "id,order_number,status,payment_method,payment_status,total,placed_at,delivered_at,cancelled_at,expected_delivery,"
-                  "ship_name,ship_phone,ship_line1,ship_line2,ship_city,ship_state,ship_pincode,"
+                  "ship_name,ship_phone,ship_line1,ship_line2,ship_city,ship_state,ship_pincode,ship_country,"
                   "ordered_items(id,name,size,qty,unit_price,status,image)",
     })
     cancels = await sb.select("cancellation_requests", {"customer_uuid": f"eq.{uid}", "select": "*", "order": "created_at.desc"})

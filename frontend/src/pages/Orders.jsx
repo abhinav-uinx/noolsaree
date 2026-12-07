@@ -85,7 +85,7 @@ function OrderCard({ o, NS, onCancel, onComplain, track }) {
     : o.status === 'cancelled' ? <div className="st bad">Cancelled{o.cancelled_at ? ` on ${d(o.cancelled_at)}` : ''}</div>
       : o.status === 'returned' ? <div className="st bad">Returned</div>
         : <div className="st">Arriving by {d(o.expected_delivery, { weekday: 'short', day: 'numeric', month: 'short' })}</div>;
-  const addr = [o.ship_line1, o.ship_line2, o.ship_city, `${o.ship_state} ${o.ship_pincode}`].filter(Boolean).join(', ');
+  const addr = [o.ship_line1, o.ship_line2, o.ship_city, `${o.ship_state} ${o.ship_pincode}`.trim(), o.ship_country].filter(Boolean).join(', ');
   return (
     <article className="order" ref={ref} id={`order-${o.order_number}`}>
       <div className="ohead">

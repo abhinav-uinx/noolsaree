@@ -11,7 +11,8 @@ const saved = () => { try { return JSON.parse(localStorage.getItem('ns_addr') ||
 export default function Checkout() {
   const NS = useStore();
   const nav = useNavigate();
-  const [a, setA] = useState(() => ({ name: '', phone: '', line1: '', line2: '', city: '', state: '', pincode: '', ...saved() }));
+  const [a, setA] = useState(() => ({ name: '', phone: '', country: 'India', line1: '', line2: '', city: '', state: '', pincode: '', ...saved() }));
+  const isIndia = a.country.trim().toLowerCase() === 'india';
   const [note, setNote] = useState(''); const [pay, setPay] = useState('cod');
   const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
   const set = (k) => (e) => setA({ ...a, [k]: e.target.value });
@@ -34,10 +35,11 @@ export default function Checkout() {
     const pp = phoneProblem(iso, local);
     if (pp) { setErr(pp); return; }
     const ship = Object.fromEntries(Object.entries({ ...a, phone: joinPhone(iso, local) }).filter(([k]) => !k.startsWith('_')).map(([k, v]) => [k, String(v || '').trim()]));
-    for (const [k, label] of [['name', 'your name'], ['phone', 'a mobile number'], ['line1', 'the street address'], ['city', 'the city'], ['state', 'the state'], ['pincode', 'the PIN code']]) {
+    for (const [k, label] of [['name', 'your name'], ['phone', 'a mobile number'], ['country', 'the country'], ['line1', 'the street address'], ['city', 'the city']]) {
       if (!ship[k]) { setErr(`Please enter ${label}.`); return; }
     }
-    if (!/^[1-9][0-9]{5}$/.test(ship.pincode)) { setErr('Enter a valid 6-digit PIN code.'); return; }
+    if (isIndia && !STATES.includes(ship.state)) { setErr('Please choose the state.'); return; }
+    if (isIndia && !/^[1-9][0-9]{5}$/.test(ship.pincode)) { setErr('Enter a valid 6-digit PIN code.'); return; }
     setErr(''); setBusy(true);
     const r = await NS.sb.rpc('place_order', { p_ship: ship, p_note: note, p_payment: pay });
     if (r.error) { setBusy(false); setErr(r.error.message); return; }
@@ -57,13 +59,16 @@ export default function Checkout() {
             {F({ id: 'name', label: 'Full name', autoComplete: 'name' })}
             <PhoneInput id="phone" label="Mobile number (for delivery & WhatsApp)" iso={iso} local={local} onChange={setPhone} />
           </div>
+          {F({ id: 'country', label: 'Country', autoComplete: 'country-name', required: true })}
           {F({ id: 'line1', label: 'House / flat, street', autoComplete: 'address-line1' })}
           {F({ id: 'line2', label: 'Area, landmark (optional)', autoComplete: 'address-line2' })}
           <div className="two">
             {F({ id: 'city', label: 'City / town', autoComplete: 'address-level2' })}
-            {F({ id: 'pincode', label: 'PIN code', inputMode: 'numeric', autoComplete: 'postal-code', maxLength: 6 })}
+            {F({ id: 'pincode', label: isIndia ? 'PIN code' : 'Postal code (if applicable)', inputMode: isIndia ? 'numeric' : 'text', autoComplete: 'postal-code', maxLength: isIndia ? 6 : undefined })}
           </div>
-          <div className="field"><label htmlFor="state">State</label><select id="state" value={a.state} onChange={set('state')}><option value="">Choose state</option>{STATES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          {isIndia ? (
+            <div className="field"><label htmlFor="state">State</label><select id="state" autoComplete="address-level1" value={a.state} onChange={set('state')}><option value="">Choose state</option>{STATES.map((s) => <option key={s}>{s}</option>)}</select></div>
+          ) : F({ id: 'state', label: 'State / province (if applicable)', autoComplete: 'address-level1' })}
           <div className="field"><label htmlFor="note">Note for the atelier (optional)</label><textarea id="note" rows={2} maxLength={500} value={note} onChange={(e) => setNote(e.target.value)} placeholder="Blouse measurements, delivery time, gift note…" /></div>
           <h2 style={{ fontSize: 24, marginTop: 10 }}>Payment</h2>
           <div className="paychoice">

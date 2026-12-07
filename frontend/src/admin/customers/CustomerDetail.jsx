@@ -12,7 +12,7 @@ export default function CustomerDetail() {
   const { data: c, error, loading } = useLoad(`/api/admin/customers/${uid}`);
   const [tab, setTab] = useState('orders');
   const wa = c && waTo(c.phone || c.orders?.[0]?.ship_phone, `Hello ${c.name || ''}, this is Noolsaree.`);
-  const addr = c?.orders?.[0] && [c.orders[0].ship_line1, c.orders[0].ship_line2, c.orders[0].ship_city, `${c.orders[0].ship_state} ${c.orders[0].ship_pincode}`].filter((x) => x && x.trim()).join(', ');
+  const addr = c?.orders?.[0] && [c.orders[0].ship_line1, c.orders[0].ship_line2, c.orders[0].ship_city, `${c.orders[0].ship_state} ${c.orders[0].ship_pincode}`.trim(), c.orders[0].ship_country].filter(Boolean).join(', ');
   return (
     <>
       <PageHead title={c ? c.name || c.email : 'Customer'} sub={<Link to="/admin/customers">← All customers</Link>}>
